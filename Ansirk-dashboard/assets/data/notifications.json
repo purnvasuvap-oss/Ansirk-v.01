@@ -1,0 +1,7 @@
+{
+  "notifications": [
+    {"id": "NT001", "teacherId": "TCH001", "title": "Homework Reminder", "message": "Please complete Exercise 4.2 by tomorrow. It is important for upcoming test preparation.", "sentTo": "Class 7A Parents", "targetType": "class_parents", "targetClass": "7A", "sentOn": "2026-06-10", "sentAt": "4:00 PM", "replies": [{"from": "Suresh Reddy (Parent)", "message": "Noted, thank you.", "receivedOn": "2026-06-10", "receivedAt": "4:35 PM"}]},
+    {"id": "NT002", "teacherId": "TCH001", "title": "Test on June 15", "message": "Chapter 4 MCQ Quiz is scheduled for June 15. Please prepare well.", "sentTo": "Class 7A Students & Parents", "targetType": "class_all", "targetClass": "7A", "sentOn": "2026-06-09", "sentAt": "11:30 AM", "replies": []},
+    {"id": "NT003", "teacherId": "TCH009", "title": "Class 4C Multiplication Practice", "message": "Please help students revise multiplication tables 8 to 12 this week.", "sentTo": "Class 4C Parents", "targetType": "class_parents", "targetClass": "4C", "sentOn": "2026-06-15", "sentAt": "3:45 PM", "replies": []}
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "324867499056",
+    "project_id": "ansirk-f3754",
+    "storage_bucket": "ansirk-f3754.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:324867499056:android:7be1140fbdff88df03f9f5",
+        "android_client_info": {
+          "package_name": "com.ansirk.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCDDiYiW_TIwxkEXgzvacqq3Gnku1pj-mg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

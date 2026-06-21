@@ -1,0 +1,9 @@
+{
+  "homework": [
+    {"id": "HW001", "teacherId": "TCH001", "subject": "Mathematics", "class": "7", "section": "A", "title": "Exercise 4.2 - Fractions", "description": "Complete questions 1 to 10 from Exercise 4.2 in your notebook.", "givenDate": "2026-06-10", "dueDate": "2026-06-12", "status": "Active", "submissions": []},
+    {"id": "HW002", "teacherId": "TCH001", "subject": "Mathematics", "class": "7", "section": "B", "title": "Exercise 4.2 - Fractions", "description": "Complete questions 1 to 10.", "givenDate": "2026-06-10", "dueDate": "2026-06-12", "status": "Active", "submissions": []},
+    {"id": "HW003", "teacherId": "TCH001", "subject": "Mathematics", "class": "7", "section": "A", "title": "Chapter 3 Revision", "description": "Write all formulas from Chapter 3.", "givenDate": "2026-06-05", "dueDate": "2026-06-07", "status": "Completed", "submissions": []},
+    {"id": "HW004", "teacherId": "TCH009", "subject": "Mathematics", "class": "4", "section": "C", "title": "Multiplication Tables Practice", "description": "Write tables from 8 to 12 two times and solve the worksheet sums.", "givenDate": "2026-06-15", "dueDate": "2026-06-17", "status": "Active", "submissions": [{"studentId": "STU007", "status": "Not Done", "submittedOn": "", "reason": "Needs more practice with table 9"}]},
+    {"id": "HW005", "teacherId": "TCH010", "subject": "Environmental Studies", "class": "4", "section": "C", "title": "Plants Around Us", "description": "Collect and paste five leaf pictures with plant names.", "givenDate": "2026-06-14", "dueDate": "2026-06-18", "status": "Active", "submissions": [{"studentId": "STU006", "status": "Submitted", "submittedOn": "2026-06-15", "reason": ""}, {"studentId": "STU007", "status": "Submitted", "submittedOn": "2026-06-16", "reason": ""}]}
+  ]
+}

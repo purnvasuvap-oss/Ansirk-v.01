@@ -1,0 +1,61 @@
+{
+  "schedules": {
+    "TCH001": {
+      "Monday": [
+        {"period": "1", "time": "8:00-8:45", "class": "7A", "subject": "Mathematics", "type": "class"},
+        {"period": "B", "time": "8:45-9:00", "class": "", "subject": "Break", "type": "break"},
+        {"period": "2", "time": "9:00-9:45", "class": "7B", "subject": "Mathematics", "type": "class"},
+        {"period": "3", "time": "9:45-10:30", "class": "8A", "subject": "Mathematics", "type": "class"}
+      ],
+      "Tuesday": [
+        {"period": "1", "time": "8:00-8:45", "class": "8A", "subject": "Mathematics", "type": "class"},
+        {"period": "B", "time": "8:45-9:00", "class": "", "subject": "Break", "type": "break"},
+        {"period": "2", "time": "9:00-9:45", "class": "7A", "subject": "Mathematics", "type": "class"}
+      ],
+      "Wednesday": [
+        {"period": "1", "time": "8:00-8:45", "class": "7B", "subject": "Mathematics", "type": "class"},
+        {"period": "2", "time": "8:45-9:30", "class": "7A", "subject": "Mathematics", "type": "class"},
+        {"period": "B", "time": "9:30-10:00", "class": "", "subject": "Break", "type": "break"}
+      ],
+      "Thursday": [
+        {"period": "1", "time": "8:00-8:45", "class": "7A", "subject": "Mathematics", "type": "class"},
+        {"period": "2", "time": "8:45-9:30", "class": "8A", "subject": "Mathematics", "type": "class"}
+      ],
+      "Friday": [
+        {"period": "1", "time": "8:00-8:45", "class": "7B", "subject": "Mathematics", "type": "class"},
+        {"period": "B", "time": "8:45-9:00", "class": "", "subject": "Break", "type": "break"},
+        {"period": "2", "time": "9:00-9:45", "class": "7A", "subject": "Mathematics", "type": "class"},
+        {"period": "3", "time": "9:45-10:30", "class": "8A", "subject": "Mathematics", "type": "class"}
+      ],
+      "Saturday": [
+        {"period": "1", "time": "8:00-8:45", "class": "7A", "subject": "Mathematics", "type": "class"},
+        {"period": "2", "time": "8:45-9:30", "class": "7B", "subject": "Mathematics", "type": "class"}
+      ],
+      "Sunday": []
+    },
+    "TCH002": {
+      "Monday": [
+        {"period": "1", "time": "8:00-8:45", "class": "6A", "subject": "English", "type": "class"},
+        {"period": "2", "time": "9:00-9:45", "class": "7A", "subject": "English", "type": "class"}
+      ],
+      "Tuesday": [
+        {"period": "1", "time": "8:00-8:45", "class": "6B", "subject": "English", "type": "class"},
+        {"period": "2", "time": "9:00-9:45", "class": "7B", "subject": "English", "type": "class"}
+      ],
+      "Wednesday": [],
+      "Thursday": [],
+      "Friday": [],
+      "Saturday": [],
+      "Sunday": []
+    },
+    "TCH003": {
+      "Monday": [],
+      "Tuesday": [],
+      "Wednesday": [],
+      "Thursday": [],
+      "Friday": [],
+      "Saturday": [],
+      "Sunday": []
+    }
+  }
+}

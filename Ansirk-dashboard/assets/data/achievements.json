@@ -1,0 +1,8 @@
+{
+  "achievements": [
+    {"id": "ACH001", "studentId": "STU001", "studentName": "Arjun Reddy", "class": "7", "section": "A", "title": "Science Fair Participation", "category": "Academic", "date": "2026-05-20", "description": "Represented Grade 7A in the school science fair with a working model.", "uploadedBy": "TCH001", "uploadedByName": "Kavitha Sharma", "uploadDate": "2026-05-20", "locked": true},
+    {"id": "ACH002", "studentId": "STU004", "studentName": "Priya Nair", "class": "7", "section": "A", "title": "Mathematics Olympiad - District Level", "category": "Academic", "date": "2026-04-15", "description": "Participated in district level Mathematics Olympiad and secured 3rd place.", "uploadedBy": "TCH001", "uploadedByName": "Kavitha Sharma", "uploadDate": "2026-04-16", "locked": true},
+    {"id": "ACH003", "studentId": "STU006", "studentName": "Rahul Reddy", "class": "4", "section": "C", "title": "Best Handwriting Recognition", "category": "Class Activity", "date": "2026-06-08", "description": "Recognized for neat notebook work and consistent handwriting improvement.", "uploadedBy": "TCH010", "uploadedByName": "Anita Rao", "uploadDate": "2026-06-08", "locked": true},
+    {"id": "ACH004", "studentId": "STU007", "studentName": "Aarav Nair", "class": "4", "section": "C", "title": "Art Activity Star", "category": "Creative", "date": "2026-06-12", "description": "Recognized for creative use of color in the Class 4C art activity.", "uploadedBy": "TCH010", "uploadedByName": "Anita Rao", "uploadDate": "2026-06-12", "locked": true}
+  ]
+}

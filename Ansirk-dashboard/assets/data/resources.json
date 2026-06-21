@@ -1,0 +1,7 @@
+{
+  "resources": [
+    {"id": "RS001", "teacherId": "TCH001", "title": "Chapter 4 Notes PDF", "subject": "Mathematics", "class": "7", "section": "A", "type": "PDF", "uploadedOn": "2026-06-08", "visibility": "students", "driveLink": "https://drive.google.com/file/d/dummy1", "youtubeLink": ""},
+    {"id": "RS002", "teacherId": "TCH001", "title": "Fractions Explanation Video", "subject": "Mathematics", "class": "7", "section": "A", "type": "Video", "uploadedOn": "2026-06-07", "visibility": "students", "driveLink": "", "youtubeLink": "https://youtube.com/watch?v=dummyFractions"},
+    {"id": "RS003", "teacherId": "TCH001", "title": "Chapter 3 Summary Notes", "subject": "Mathematics", "class": "7", "section": "B", "type": "PDF", "uploadedOn": "2026-06-01", "visibility": "personal", "driveLink": "https://drive.google.com/file/d/dummy2", "youtubeLink": ""}
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "records": [
+    {
+      "date": "2026-06-11",
+      "class": "7",
+      "section": "A",
+      "data": [
+        {"studentId": "STU001", "status": "Present", "remarks": ""},
+        {"studentId": "STU002", "status": "Present", "remarks": ""},
+        {"studentId": "STU003", "status": "Absent", "remarks": "No information from parent"},
+        {"studentId": "STU004", "status": "Present", "remarks": ""},
+        {"studentId": "STU005", "status": "Late", "remarks": "Arrived 25 mins late"}
+      ]
+    },
+    {
+      "date": "2026-06-10",
+      "class": "7",
+      "section": "A",
+      "data": [
+        {"studentId": "STU001", "status": "Present", "remarks": ""},
+        {"studentId": "STU002", "status": "Present", "remarks": ""},
+        {"studentId": "STU003", "status": "Present", "remarks": ""},
+        {"studentId": "STU004", "status": "Present", "remarks": ""},
+        {"studentId": "STU005", "status": "Absent", "remarks": "Medical leave"}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,53 @@
+# macOS
+.DS_Store
+._*
+
+# Editors
+.vscode/
+.idea/
+
+# Environment and private credentials
+.env
+.env.*
+*.local
+Ansirk-dashboard/ansirk-f3754-*.json
+**/firebase-adminsdk*.json
+**/*serviceAccount*.json
+**/*service-account*.json
+
+# JavaScript dependencies and builds
+node_modules/
+dist/
+.vite/
+.firebase/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Flutter/Dart generated files
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+build/
+build 2
+*.lockfile
+
+# Native dependency/build output
+Pods/
+DerivedData/
+*.xcuserstate
+*.xcworkspace/xcuserdata/
+*.xcodeproj/xcuserdata/
+
+# Packaged app artifacts
+*.ipa
+*.app
+*.zip
+*.dmg
+
+# Logs and temp files
+*.log
+*.tmp
+*.swp

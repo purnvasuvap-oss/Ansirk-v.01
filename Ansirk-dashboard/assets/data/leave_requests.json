@@ -1,0 +1,7 @@
+{
+  "leaveRequests": [
+    {"id": "LR001", "studentName": "Arjun Reddy", "rollNumber": "001", "class": "7A", "fromDate": "2026-06-15", "toDate": "2026-06-16", "reason": "Family function", "type": "Normal", "status": "Pending", "appliedOn": "2026-06-11", "parentName": "Suresh Reddy", "parentContact": "+91 98765 43210"},
+    {"id": "LR002", "studentName": "Kiran Kumar", "rollNumber": "003", "class": "7A", "fromDate": "2026-06-12", "toDate": "2026-06-12", "reason": "Medical appointment", "type": "Urgent", "status": "Pending", "appliedOn": "2026-06-11", "parentName": "Ramesh Kumar", "parentContact": "+91 99887 76655"},
+    {"id": "LR003", "studentName": "Priya Nair", "rollNumber": "004", "class": "7A", "fromDate": "2026-06-10", "toDate": "2026-06-10", "reason": "Festival declaration", "type": "Declaration", "status": "Acknowledged", "appliedOn": "2026-06-09", "parentName": "Deepak Nair", "parentContact": "+91 88776 65544"}
+  ]
+}

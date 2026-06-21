@@ -1,0 +1,16 @@
+{
+  "id": "SCH001",
+  "name": "Sri Vidya School",
+  "location": "Hyderabad, Telangana",
+  "syllabus": "CBSE",
+  "gradeFrom": "LKG",
+  "gradeTo": "10",
+  "sections": ["A", "B", "C"],
+  "publication": "NCERT",
+  "primaryLanguage": "Telugu",
+  "academicYear": "2025-2026",
+  "totalStudents": 820,
+  "totalTeachers": 42,
+  "logo": null,
+  "primaryColor": "#2563EB"
+}

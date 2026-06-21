@@ -1,0 +1,10 @@
+{
+  "items": [
+    {"id": "G001", "title": "Annual Day 2026", "type": "image", "class": "common", "date": "2026-03-15", "driveLink": "https://drive.google.com/file/d/gal1", "uploadedBy": "Management"},
+    {"id": "G002", "title": "Sports Day 2026", "type": "image", "class": "common", "date": "2026-01-22", "driveLink": "https://drive.google.com/file/d/gal2", "uploadedBy": "Management"},
+    {"id": "G003", "title": "Class 7A Science Project", "type": "image", "class": "7A", "date": "2026-04-10", "driveLink": "https://drive.google.com/file/d/gal3", "uploadedBy": "Kavitha Sharma"},
+    {"id": "G004", "title": "Class 7A Field Trip", "type": "image", "class": "7A", "date": "2026-05-05", "driveLink": "https://drive.google.com/file/d/gal4", "uploadedBy": "Kavitha Sharma"},
+    {"id": "G005", "title": "Class 4C Nature Walk", "type": "image", "class": "4C", "date": "2026-06-03", "driveLink": "https://drive.google.com/file/d/gal5", "uploadedBy": "Management"},
+    {"id": "G006", "title": "Class 4C Art Activity", "type": "image", "class": "4C", "date": "2026-05-28", "driveLink": "https://drive.google.com/file/d/gal6", "uploadedBy": "Anita Rao"}
+  ]
+}

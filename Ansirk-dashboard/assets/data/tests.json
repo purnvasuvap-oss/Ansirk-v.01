@@ -1,0 +1,8 @@
+{
+  "tests": [
+    {"id": "TST001", "teacherId": "TCH001", "title": "Chapter 4 MCQ Quiz", "subject": "Mathematics", "class": "7", "section": "A", "type": "MCQ", "totalQuestions": 10, "duration": 20, "scheduledDate": "2026-06-15", "status": "Upcoming", "questions": [{"id": "Q1", "question": "What is 3/4 + 1/4?", "options": ["1", "1/2", "3/8", "4/8"], "correctOption": 0}]},
+    {"id": "TST002", "teacherId": "TCH001", "title": "Fractions Fill in the Blanks", "subject": "Mathematics", "class": "7", "section": "B", "type": "Fill in the Blanks", "totalQuestions": 8, "duration": 15, "scheduledDate": "2026-06-14", "status": "Upcoming", "questions": [{"id": "Q1", "question": "1/2 + 1/2 = ___", "answer": "1"}]},
+    {"id": "TST003", "teacherId": "TCH001", "title": "Chapter 3 Q&A Test", "subject": "Mathematics", "class": "7", "section": "A", "type": "Q&A", "totalQuestions": 5, "duration": 30, "scheduledDate": "2026-06-08", "status": "Completed", "questions": [{"id": "Q1", "question": "What is a fraction? Explain with an example.", "keywords": ["numerator", "denominator", "part", "whole"], "maxMarks": 4}]},
+    {"id": "TST005", "teacherId": "TCH009", "title": "Class 4 Multiplication Quiz", "subject": "Mathematics", "class": "4", "section": "C", "type": "MCQ", "totalQuestions": 12, "duration": 20, "scheduledDate": "2026-06-19", "status": "Upcoming", "questions": [{"id": "Q1", "question": "What is 9 x 6?", "options": ["42", "48", "54", "56"], "correctOption": 2}]}
+  ]
+}
