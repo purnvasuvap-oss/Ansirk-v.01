@@ -5,9 +5,11 @@ import 'package:flutter/material.dart';
 
 import '../../../core/constants/colors.dart';
 import '../../../core/constants/dummy_data.dart';
+import '../../../core/services/youtube_service.dart';
 import '../../../core/widgets/badge_chip.dart';
 import '../../../core/widgets/section_header.dart';
 import '../../../core/widgets/stat_card.dart';
+import '../../../core/widgets/youtube_player.dart';
 import '../student_practice_models.dart';
 
 class StudentDashboardHelpers {
@@ -2358,6 +2360,64 @@ class _ResourceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final videoId =
+        resource['videoId']?.toString() ??
+        YouTubeService.videoIdFromUrl(
+          resource['youtubeLink']?.toString() ?? '',
+        );
+
+    if (resource['type'] == 'Video' && videoId != null) {
+      return Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(14),
+        decoration: _cardDecoration(),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(
+                  Icons.play_circle_outline_rounded,
+                  color: AnsirkColors.violet,
+                  size: 22,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        resource['title']?.toString() ?? 'Resource',
+                        style: const TextStyle(
+                          color: AnsirkColors.textPrimary,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        '${resource['subject']} - Uploaded ${resource['uploadedOn']}',
+                        style: const TextStyle(
+                          color: AnsirkColors.textMuted,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                const BadgeChip(label: 'Video', color: AnsirkColors.violet),
+              ],
+            ),
+            const SizedBox(height: 12),
+            YouTubePlayerWidget(
+              videoId: videoId,
+              title: resource['title']?.toString(),
+            ),
+          ],
+        ),
+      );
+    }
+
     return _MiniTextRowCard(
       title: resource['title']?.toString() ?? 'Resource',
       subtitle: '${resource['subject']} - Uploaded ${resource['uploadedOn']}',
@@ -2933,10 +2993,12 @@ List<Map<String, dynamic>> _enrichmentResources(Map<String, dynamic> student) {
       'uploadedOn': '2026-06-16',
     },
     {
-      'title': 'Vocabulary Builder Practice Set',
+      'title': 'Vocabulary Builder Practice Video',
       'subject': 'English',
-      'type': 'PDF',
+      'type': 'Video',
       'uploadedOn': '2026-06-16',
+      'videoId': 'ansirkvocab01',
+      'youtubeLink': 'https://youtube.com/watch?v=ansirkvocab01',
     },
   ];
 }

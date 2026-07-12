@@ -3,10 +3,12 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/constants/colors.dart';
 import '../../../core/constants/dummy_data.dart';
+import '../../../core/services/youtube_service.dart';
 import '../../../core/utils/media_handler.dart';
 import '../../../core/widgets/badge_chip.dart';
 import '../../../core/widgets/custom_button.dart';
 import '../../../core/widgets/section_header.dart';
+import '../../../core/widgets/youtube_player.dart';
 
 class TeacherResourcesScreen extends StatefulWidget {
   final Teacher teacher;
@@ -200,6 +202,9 @@ class _TeacherResourcesScreenState extends State<TeacherResourcesScreen> {
                         icon: Icons.publish_outlined,
                         onPressed: () {
                           if (titleController.text.trim().isEmpty) return;
+                          final videoId = YouTubeService.videoIdFromUrl(
+                            youtubeController.text.trim(),
+                          );
                           setState(() {
                             _resources.insert(0, {
                               'id':
@@ -209,7 +214,22 @@ class _TeacherResourcesScreenState extends State<TeacherResourcesScreen> {
                               'class': selectedClass,
                               'type': selectedType,
                               'uploadedOn': '2026-06-12',
-                              'youtubeLink': youtubeController.text.trim(),
+                              'videoId': videoId,
+                              'videoUrl': videoId == null
+                                  ? youtubeController.text.trim()
+                                  : YouTubeService.watchUrl(videoId),
+                              'embedUrl': videoId == null
+                                  ? ''
+                                  : YouTubeService.embedUrl(videoId),
+                              'thumbnail': videoId == null
+                                  ? ''
+                                  : YouTubeService.thumbnailUrl(videoId),
+                              'privacy': videoId == null
+                                  ? null
+                                  : YouTubeService.privacyStatus,
+                              'youtubeLink': videoId == null
+                                  ? youtubeController.text.trim()
+                                  : YouTubeService.watchUrl(videoId),
                               'driveLink': driveController.text.trim(),
                               'target': selectedTarget,
                             });
@@ -285,6 +305,9 @@ class _ResourceCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final youtube = resource['youtubeLink'].toString();
     final drive = resource['driveLink'].toString();
+    final videoId =
+        resource['videoId']?.toString() ??
+        YouTubeService.videoIdFromUrl(youtube);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -351,6 +374,13 @@ class _ResourceCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 14),
+          if (resource['type'] == 'Video' && videoId != null) ...[
+            YouTubePlayerWidget(
+              videoId: videoId,
+              title: resource['title']?.toString(),
+            ),
+            const SizedBox(height: 14),
+          ],
           Row(
             children: [
               Expanded(

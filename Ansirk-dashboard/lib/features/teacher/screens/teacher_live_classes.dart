@@ -3,10 +3,12 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/constants/colors.dart';
 import '../../../core/constants/dummy_data.dart';
+import '../../../core/services/youtube_service.dart';
 import '../../../core/services/data_service.dart';
 import '../../../core/widgets/badge_chip.dart';
 import '../../../core/widgets/custom_button.dart';
 import '../../../core/widgets/section_header.dart';
+import '../../../core/widgets/youtube_player.dart';
 
 class TeacherLiveClassesScreen extends StatefulWidget {
   final Teacher teacher;
@@ -63,7 +65,18 @@ class _TeacherLiveClassesScreenState extends State<TeacherLiveClassesScreen> {
                   title: 'Recorded Classes',
                   items: recorded,
                   empty: 'No recorded classes uploaded yet.',
-                  onOpen: (item) => _open(item['youtubeLink']?.toString()),
+                  onOpen: (item) {
+                    final videoId =
+                        item['videoId']?.toString() ??
+                        YouTubeService.videoIdFromUrl(
+                          item['youtubeLink']?.toString() ?? '',
+                        );
+                    _open(
+                      videoId == null
+                          ? item['youtubeLink']?.toString()
+                          : YouTubeService.watchUrl(videoId),
+                    );
+                  },
                 ),
                 const SizedBox(height: 18),
                 _LiveSection(
@@ -139,6 +152,9 @@ class _LiveClassCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isLive = item['type'] == 'live';
+    final videoId =
+        item['videoId']?.toString() ??
+        YouTubeService.videoIdFromUrl(item['youtubeLink']?.toString() ?? '');
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
@@ -187,6 +203,13 @@ class _LiveClassCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
+          if (!isLive && videoId != null) ...[
+            YouTubePlayerWidget(
+              videoId: videoId,
+              title: item['title']?.toString(),
+            ),
+            const SizedBox(height: 12),
+          ],
           CustomButton(
             label: isLive ? 'Start Class' : 'Play Recording',
             icon: isLive ? Icons.video_call_outlined : Icons.play_arrow_rounded,

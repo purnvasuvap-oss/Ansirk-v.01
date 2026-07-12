@@ -4,8 +4,10 @@ import 'package:flutter/material.dart';
 
 import '../../../core/constants/colors.dart';
 import '../../../core/constants/dummy_data.dart';
+import '../../../core/services/youtube_service.dart';
 import '../../../core/widgets/badge_chip.dart';
 import '../../../core/widgets/section_header.dart';
+import '../../../core/widgets/youtube_player.dart';
 import '../student_practice_models.dart';
 import 'student_dashboard_screens.dart';
 
@@ -2103,58 +2105,94 @@ class _LiveClassCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isLive = item['type'] == 'live';
+    final videoId =
+        item['videoId']?.toString() ??
+        YouTubeService.videoIdFromUrl(item['youtubeLink']?.toString() ?? '');
     return _ExtraCard(
       margin: const EdgeInsets.only(bottom: 12),
-      child: Row(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
-            isLive
-                ? Icons.video_call_outlined
-                : Icons.play_circle_outline_rounded,
-            color: isLive ? AnsirkColors.danger : AnsirkColors.primary,
-            size: 32,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                isLive
+                    ? Icons.video_call_outlined
+                    : Icons.play_circle_outline_rounded,
+                color: isLive ? AnsirkColors.danger : AnsirkColors.primary,
+                size: 32,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item['title'].toString(),
+                      style: const TextStyle(
+                        color: AnsirkColors.textPrimary,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 16,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      isLive
+                          ? '${item['subject']} - ${item['scheduledDate']} at ${item['scheduledTime']}'
+                          : '${item['subject']} - ${item['date']} - ${item['duration']}',
+                      style: const TextStyle(
+                        color: AnsirkColors.textMuted,
+                        fontSize: 12,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    FilledButton.icon(
+                      onPressed: isLive || videoId == null
+                          ? () {}
+                          : () => _showVideoPlayer(context, videoId),
+                      icon: Icon(
+                        isLive ? Icons.login_rounded : Icons.play_arrow_rounded,
+                      ),
+                      label: Text(isLive ? 'Attend Live' : 'View Recording'),
+                    ),
+                  ],
+                ),
+              ),
+              BadgeChip(
+                label: isLive ? 'Live' : 'Recorded',
+                color: isLive ? AnsirkColors.danger : AnsirkColors.success,
+              ),
+            ],
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  item['title'].toString(),
-                  style: const TextStyle(
-                    color: AnsirkColors.textPrimary,
-                    fontWeight: FontWeight.w900,
-                    fontSize: 16,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  isLive
-                      ? '${item['subject']} - ${item['scheduledDate']} at ${item['scheduledTime']}'
-                      : '${item['subject']} - ${item['date']} - ${item['duration']}',
-                  style: const TextStyle(
-                    color: AnsirkColors.textMuted,
-                    fontSize: 12,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                FilledButton.icon(
-                  onPressed: () {},
-                  icon: Icon(
-                    isLive ? Icons.login_rounded : Icons.play_arrow_rounded,
-                  ),
-                  label: Text(isLive ? 'Attend Live' : 'View Recording'),
-                ),
-              ],
+          if (!isLive && videoId != null) ...[
+            const SizedBox(height: 12),
+            YouTubePlayerWidget(
+              videoId: videoId,
+              title: item['title']?.toString(),
             ),
-          ),
-          BadgeChip(
-            label: isLive ? 'Live' : 'Recorded',
-            color: isLive ? AnsirkColors.danger : AnsirkColors.success,
-          ),
+          ],
         ],
       ),
+    );
+  }
+
+  void _showVideoPlayer(BuildContext context, String videoId) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AnsirkColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (context) {
+        return Padding(
+          padding: const EdgeInsets.all(16),
+          child: YouTubePlayerWidget(
+            videoId: videoId,
+            title: item['title']?.toString(),
+          ),
+        );
+      },
     );
   }
 }
@@ -2298,6 +2336,8 @@ List<Map<String, dynamic>> _liveClassItems(String className) {
         'title': 'Plants Around Us Recording',
         'subject': 'Environmental Studies',
         'type': 'recorded',
+        'videoId': 'lc004plants',
+        'youtubeLink': 'https://youtube.com/watch?v=lc004plants',
         'date': '2026-06-11',
         'duration': '32 mins',
       },
@@ -2315,6 +2355,8 @@ List<Map<String, dynamic>> _liveClassItems(String className) {
       'title': 'Chapter 4 Introduction - Fractions',
       'subject': 'Mathematics',
       'type': 'recorded',
+      'videoId': 'lc001',
+      'youtubeLink': 'https://youtube.com/watch?v=lc001',
       'date': '2026-06-05',
       'duration': '45 mins',
     },

@@ -1,0 +1,17 @@
+[
+  {
+    "origin": ["*"],
+    "method": ["GET", "HEAD", "OPTIONS"],
+    "responseHeader": [
+      "Cache-Control",
+      "Content-Disposition",
+      "Content-Length",
+      "Content-Type",
+      "ETag",
+      "x-goog-generation",
+      "x-goog-metageneration",
+      "x-goog-storage-class"
+    ],
+    "maxAgeSeconds": 3600
+  }
+]

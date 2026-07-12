@@ -50,7 +50,7 @@ export const operationalAlerts = [
 ]
 
 const classOptions = ['All', 'LKG', 'UKG', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10']
-const sectionOptions = ['All', 'A', 'B', 'C', 'D']
+const sectionOptions = ['All']
 
 export const managementModules = {
   students: {
@@ -334,11 +334,7 @@ export const managementModules = {
       { name: 'time', label: 'Time' },
       { name: 'type', label: 'Type', type: 'select', options: ['Class Period', 'Exam', 'Event', 'Holiday', 'Emergency Holiday'] },
     ],
-    rows: [
-      { id: 1, title: 'Mathematics - Fractions', className: '6', section: 'A', date: 'Monday', time: '09:40 - 10:20', type: 'Class Period' },
-      { id: 2, title: 'Half Yearly Science Exam', className: '8', section: 'All', date: '2026-09-14', time: '09:30 - 12:30', type: 'Exam' },
-      { id: 3, title: 'Emergency Rain Holiday', className: 'All', section: 'All', date: '2026-07-18', time: 'Full day', type: 'Emergency Holiday' },
-    ],
+    rows: [],
   },
   attendance: {
     title: 'Attendance',

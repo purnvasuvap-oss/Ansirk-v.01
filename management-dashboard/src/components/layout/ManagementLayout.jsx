@@ -4,7 +4,6 @@ import {
   Award,
   BarChart2,
   Bell,
-  BookOpen,
   Bus,
   Calendar,
   CheckCircle,
@@ -22,6 +21,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react'
+import SchoolLogo from '../ui/SchoolLogo'
 
 const navItems = [
   { to: '/management/dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -33,7 +33,7 @@ const navItems = [
   { to: '/management/media', label: 'Media', icon: Image },
   { to: '/management/transport', label: 'Transport', icon: Bus },
   { to: '/management/results', label: 'Results', icon: BarChart2 },
-  { to: '/management/attendance', label: 'Attendance', icon: CheckCircle },
+  { to: '/management/attendance', label: 'Leave', icon: CheckCircle },
   { to: '/management/liveclasses', label: 'Live Classes', icon: Video },
   { to: '/management/achievements', label: 'Achievements', icon: Award },
   { to: '/management/settings', label: 'Settings', icon: Settings },
@@ -48,13 +48,26 @@ const toastStyles = {
 
 const languageOptions = ['English', 'Hindi', 'Telugu', 'Tamil', 'Malayalam', 'Kannada', 'Marathi', 'Bhojpuri', 'Sanskrit']
 
-export default function ManagementLayout() {
+export default function ManagementLayout({ session, onLogout }) {
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [darkMode, setDarkMode] = useState(true)
   const [toast, setToast] = useState(null)
   const [language, setLanguage] = useState('English')
   const location = useLocation()
   const navigate = useNavigate()
+  const school = session?.school || {
+    name: 'Sri Vidya School',
+    logo: 'SV',
+    logoPreview: '',
+    location: 'Hyderabad, Telangana',
+    board: 'CBSE',
+    academicYear: '2026-27',
+  }
+  const user = session?.user || {
+    name: 'Principal Office',
+    role: 'Management Admin',
+    initials: 'M',
+  }
 
   const currentPage = useMemo(() => {
     return navItems.find((item) => location.pathname.startsWith(item.to))?.label || 'Dashboard'
@@ -84,12 +97,17 @@ export default function ManagementLayout() {
         }`}
       >
         <div className="flex h-20 items-center gap-3 border-b border-slate-700 px-4">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-blue-500 text-white">
-            <BookOpen size={24} />
-          </div>
+          <SchoolLogo
+            name={school.name}
+            logoPreview={school.logoPreview}
+            mode="fit"
+            className="rounded-2xl bg-blue-500 border-blue-400/30"
+            imageClassName="max-h-[3rem] max-w-[10rem]"
+            fallbackClassName="text-sm"
+          />
           {sidebarOpen && (
             <div className="min-w-0">
-              <p className="truncate text-lg font-bold text-slate-100">Sri Vidya School</p>
+              <p className="break-words text-lg font-bold leading-tight text-slate-100">{school.name}</p>
               <p className="text-xs text-slate-400">Management Console</p>
             </div>
           )}
@@ -133,8 +151,8 @@ export default function ManagementLayout() {
           <button
             type="button"
             onClick={() => {
-              showToast('Logout flow is ready for Firebase Auth integration.', 'info')
-              navigate('/management/dashboard')
+              onLogout?.()
+              navigate('/management/login', { replace: true })
             }}
             className="flex h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-semibold text-slate-400 transition hover:bg-slate-700 hover:text-slate-100"
           >
@@ -155,12 +173,19 @@ export default function ManagementLayout() {
             >
               <Menu size={20} />
             </button>
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-500 text-white lg:hidden">
-              <BookOpen size={21} />
-            </div>
+            <SchoolLogo
+              name={school.name}
+              logoPreview={school.logoPreview}
+              mode="fit"
+              className="rounded-xl bg-blue-500 border-blue-400/30 lg:hidden"
+              imageClassName="max-h-[2.5rem] max-w-[8rem]"
+              fallbackClassName="text-xs"
+            />
             <div className="min-w-0">
               <p className="truncate text-lg font-bold text-slate-100">{currentPage}</p>
-              <p className="truncate text-xs text-slate-400">School operations dashboard</p>
+              <p className="truncate text-xs text-slate-400">
+                {school.location} | {school.board} | {school.academicYear}
+              </p>
             </div>
           </div>
 
@@ -198,11 +223,11 @@ export default function ManagementLayout() {
             </button>
             <div className="flex items-center gap-3">
               <div className="hidden text-right sm:block">
-                <p className="text-sm font-semibold text-slate-100">Principal Office</p>
-                <p className="text-xs text-slate-400">Management Admin</p>
+                <p className="text-sm font-semibold text-slate-100">{user.name}</p>
+                <p className="text-xs text-slate-400">{user.role}</p>
               </div>
               <div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-600 text-sm font-bold text-white">
-                M
+                {user.initials}
               </div>
             </div>
           </div>
@@ -211,7 +236,7 @@ export default function ManagementLayout() {
 
       <main className={`min-h-screen pt-20 transition-all duration-300 ${sidebarWidth}`}>
         <div className="px-4 py-6 lg:px-6">
-          <Outlet context={{ darkMode, language, setLanguage, showToast }} />
+          <Outlet context={{ darkMode, language, setLanguage, session, school, user, showToast }} />
         </div>
       </main>
 

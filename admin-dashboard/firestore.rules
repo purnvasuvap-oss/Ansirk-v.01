@@ -1,0 +1,93 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAllowedAdmin() {
+      return request.auth != null
+        && request.auth.token.email in [
+          'anirudh@purnvasu.in',
+          'purnvasu.vap@gmail.com',
+          'naruffy116@gmail.com'
+        ];
+    }
+
+    // management-dashboard has no real per-user accounts -- school staff log in with a
+    // shared loginId/password checked against Firestore, not Firebase Auth. It signs in
+    // anonymously purely to satisfy request.auth != null here; that is not what scopes a
+    // session to a specific school, the app's own login flow (auth/managementAuth.js)
+    // handles that. isAllowedAdmin() is kept as an alternate path for admin-dashboard.
+    match /schools/{schoolId} {
+      allow read: if true;
+      allow create, update, delete: if isAllowedAdmin() || request.auth != null;
+    }
+
+    match /schools/{schoolId}/{document=**} {
+      allow read: if true;
+      allow create, update, delete: if isAllowedAdmin() || request.auth != null;
+    }
+
+    // Login credential docs (teacher/student/parent) read by loginId+password during
+    // sign-in, before the client has any auth session -- read must stay open like
+    // schools/**, matching the existing trust model of this project.
+    match /users/{userId} {
+      allow read: if true;
+      allow create, update, delete: if isAllowedAdmin() || request.auth != null;
+    }
+
+    match /enrichmentContent/{contentId} {
+      allow read, create, update, delete: if isAllowedAdmin();
+    }
+
+    match /publications/{publicationId} {
+      allow read, create, update, delete: if isAllowedAdmin();
+
+      match /{document=**} {
+        allow read, create, update, delete: if isAllowedAdmin();
+      }
+    }
+
+    match /publicationGeminiQueue/{queueId} {
+      allow read, create, update, delete: if isAllowedAdmin();
+    }
+
+    match /publicationExtractionRuns/{runId} {
+      allow read, create, update, delete: if isAllowedAdmin();
+    }
+
+    match /publicationExtractedChapters/{chapterId} {
+      allow read, create, update, delete: if isAllowedAdmin();
+    }
+
+    match /publicationGenerationRuns/{runId} {
+      allow read, create, update, delete: if isAllowedAdmin();
+    }
+
+    match /publicationGeneratedChapters/{chapterId} {
+      allow read, create, update, delete: if isAllowedAdmin();
+    }
+
+    match /appSettings/{settingId} {
+      allow read, create, update, delete: if isAllowedAdmin();
+    }
+
+    match /adminProfiles/{adminId} {
+      allow read: if true;
+      allow create, update, delete: if isAllowedAdmin();
+    }
+
+    match /adminLoginAudit/{auditId} {
+      allow create: if isAllowedAdmin();
+      allow read: if isAllowedAdmin();
+      allow update, delete: if false;
+    }
+
+    match /adminLoginWarnings/{warningId} {
+      allow create: if true;
+      allow read, update, delete: if isAllowedAdmin();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

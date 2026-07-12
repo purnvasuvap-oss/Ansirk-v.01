@@ -104,3 +104,22 @@ button:disabled {
 .theme-light textarea::placeholder {
   color: #64748b;
 }
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+
+  #receipt-print-root,
+  #receipt-print-root * {
+    visibility: visible;
+  }
+
+  #receipt-print-root {
+    position: fixed;
+    inset: 0;
+    left: 0;
+    width: 100%;
+    padding: 24px;
+  }
+}

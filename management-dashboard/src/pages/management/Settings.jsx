@@ -1,9 +1,14 @@
 import { useOutletContext } from 'react-router-dom'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Bell, Brush, ClipboardCheck, KeyRound, Languages, Save, School, ShieldCheck } from 'lucide-react'
 import DataTable from '../../components/ui/DataTable'
 import PageHeader from '../../components/ui/PageHeader'
 import { schoolProfile } from '../../data/managementData'
+import {
+  defaultSchoolSettings,
+  getSchoolSettings,
+  saveSchoolSettings,
+} from '../../data/schoolManagementRepository'
 import { inputClass, textareaClass } from '../../utils/uiClasses'
 
 const featureToggles = [
@@ -40,11 +45,13 @@ function Section({ icon: Icon, title, children }) {
 }
 
 export default function Settings() {
-  const { showToast, language, setLanguage } = useOutletContext()
-  const [profile, setProfile] = useState(schoolProfile)
+  const { session, showToast, language, setLanguage } = useOutletContext()
+  const schoolId = session?.schoolId || ''
+  const [profile, setProfile] = useState({ ...schoolProfile, academicYear: defaultSchoolSettings.academicYear })
   const [enabled, setEnabled] = useState(featureToggles.slice(1, 5))
   const [monitors, setMonitors] = useState(initialMonitors)
   const [passwordAudit, setPasswordAudit] = useState(initialPasswordAudit)
+  const [hostelEnabled, setHostelEnabled] = useState(defaultSchoolSettings.hostelEnabled)
   const [monitorDraft, setMonitorDraft] = useState({ student: '', rollNumber: '', className: '7', section: 'A', responsibilities: '' })
   const [passwordDraft, setPasswordDraft] = useState({ userType: 'Student', userId: '', name: '', reason: '', temporaryPassword: '' })
 
@@ -79,12 +86,55 @@ export default function Settings() {
     showToast('Password reset recorded in audit log.', 'success')
   }
 
+  useEffect(() => {
+    let active = true
+
+    const loadSettings = async () => {
+      if (!schoolId) return
+      try {
+        const settings = await getSchoolSettings(schoolId)
+        if (!active) return
+        setProfile((current) => ({
+          ...current,
+          academicYear: settings.academicYear || defaultSchoolSettings.academicYear,
+        }))
+        setHostelEnabled(Boolean(settings.hostelEnabled))
+      } catch {
+        if (active) {
+          setHostelEnabled(defaultSchoolSettings.hostelEnabled)
+        }
+      }
+    }
+
+    loadSettings()
+    return () => {
+      active = false
+    }
+  }, [schoolId])
+
+  const persistSettings = async () => {
+    if (!schoolId) {
+      showToast('School ID is required to save settings.', 'warning')
+      return
+    }
+
+    try {
+      await saveSchoolSettings(schoolId, {
+        academicYear: profile.academicYear || defaultSchoolSettings.academicYear,
+        hostelEnabled,
+      })
+      showToast('Settings saved to Firestore.', 'success')
+    } catch (error) {
+      showToast(error.message || 'Unable to save settings.', 'error')
+    }
+  }
+
   return (
     <div className="space-y-6 pb-20 lg:pb-0">
       <PageHeader
         title="Settings"
         subtitle="School profile, branding, languages, notifications, and feature controls"
-        action={{ label: 'Save Settings', icon: Save, onClick: () => showToast('Settings saved locally and ready for Firebase integration.', 'success') }}
+        action={{ label: 'Save Settings', icon: Save, onClick: persistSettings }}
       />
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
@@ -97,6 +147,7 @@ export default function Settings() {
               ['location', 'Location'],
               ['classes', 'Class Range'],
               ['language', 'Language Set'],
+              ['academicYear', 'Academic Year'],
             ].map(([key, label]) => (
               <label key={key}>
                 <span className="mb-1.5 block text-xs font-semibold text-slate-400">{label}</span>
@@ -168,6 +219,21 @@ export default function Settings() {
             </button>
           ))}
         </div>
+      </Section>
+
+      <Section icon={School} title="Hostel Facility">
+        <label className="flex items-center justify-between gap-4 rounded-2xl border border-slate-700 bg-slate-900/50 p-4">
+          <div>
+            <p className="text-sm font-semibold text-slate-100">Enable hostel support</p>
+            <p className="mt-1 text-sm text-slate-400">When enabled, hostel fields and hostel fee options appear across student and fee forms.</p>
+          </div>
+          <input
+            type="checkbox"
+            checked={hostelEnabled}
+            onChange={(event) => setHostelEnabled(event.target.checked)}
+            className="h-5 w-5 accent-blue-500"
+          />
+        </label>
       </Section>
 
       <Section icon={ClipboardCheck} title="Class Monitor System">

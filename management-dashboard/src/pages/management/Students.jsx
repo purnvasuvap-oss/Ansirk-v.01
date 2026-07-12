@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import {
   ChevronDown,
   Check,
-  Download,
   Edit,
   Eye,
   FileText,
@@ -11,13 +10,17 @@ import {
   Lock,
   MoreVertical,
   Plus,
+  Printer,
+  RefreshCw,
   RotateCcw,
+  Trash2,
   Upload,
   UserCheck,
   UserX,
   Users,
   X,
 } from 'lucide-react'
+import ColumnMappingPreview from '../../components/import/ColumnMappingPreview'
 import Badge from '../../components/ui/Badge'
 import DataTable from '../../components/ui/DataTable'
 import EmptyState from '../../components/ui/EmptyState'
@@ -26,32 +29,48 @@ import PageHeader from '../../components/ui/PageHeader'
 import SearchBar from '../../components/ui/SearchBar'
 import StatCard from '../../components/ui/StatCard'
 import { addAchievement, getAchievements, subscribeToAchievements } from '../../data/achievementsStore'
+import {
+  buildFeeEntry,
+  feeCategoryOptions,
+  getColumnMapping,
+  importRecords,
+  rowObjectsToHeaderRows,
+  validateImportRows,
+} from '../../data/bulkImportService'
+import {
+  loadRowsFromGoogleSheet,
+  loadRowsFromSpreadsheetFile,
+} from '../../data/spreadsheetImportService'
 import { getExamMarks, subscribeToExamMarks } from '../../data/resultsStore'
+import {
+  deleteAllStudents,
+  fetchStudents,
+  fetchTeachers,
+  fetchTransportRoutes,
+  getSchoolSettings,
+  saveStudentRecord,
+  defaultSchoolSettings,
+} from '../../data/schoolManagementRepository'
+import { getActiveGradesForSchool, getSectionsForClass } from '../../utils/sectionHelper'
 import { inputClass, textareaClass } from '../../utils/uiClasses'
 
 const grades = ['LKG', 'UKG', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10']
-const sections = ['A', 'B', 'C']
+const fallbackSections = []
+const addNewClassValue = '__ADD_NEW_CLASS__'
+const addNewSectionValue = '__ADD_NEW_SECTION__'
 const subjects = ['Mathematics', 'Science', 'Social Studies', 'English', 'Telugu', 'Hindi', 'Sanskrit', 'Computer Science', 'Moral Science', 'Art', 'Physical Education', 'Other']
 const bloodGroups = ['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-']
+const casteCategories = ['General', 'OBC', 'SC', 'ST', 'EWS', 'Minority', 'Other']
 const resultTypes = ['Slip Test', 'Surprise Test', 'Dictation', 'Unit Test', 'Half Yearly', 'Final Exam', 'Other']
 const achievementCategories = ['Academic', 'Sports', 'Arts', 'Cultural', 'Other']
+const feeCategoryChoices = feeCategoryOptions
 
-const initialStudents = [
-  { id: 'STU001', rollNumber: '2526001', name: 'Arjun Reddy', grade: '7', section: 'A', dateOfBirth: '2013-03-14', gender: 'Male', bloodGroup: 'O+', address: 'Banjara Hills, Hyderabad', admissionDate: '2021-06-10', healthRecord: 'Wears spectacles.', status: 'Active', studentLoginId: '2526001', studentPassword: '2526001', parentLoginId: 'P2526001', parentPassword: 'P2526001', father: { name: 'Suresh Reddy', occupation: 'Software Engineer', contact: '+91 98765 43210', email: 'suresh.reddy@gmail.com' }, mother: { name: 'Anitha Reddy', occupation: 'Teacher', contact: '+91 91234 56789', email: 'anitha.reddy@gmail.com' }, guardian: null, busRoute: 'Route 3 - Banjara Hills', busNumber: 'AP 09 AB 3333', feesCategory: 'Regular', previousGrade: '6', promotedOn: '2026-04-01', dropoutDate: '', dropoutReason: '', rejoinDate: '', passoutDate: '', passoutYear: '', results: [{ id: 1, testName: 'Unit Test 1', subject: 'Science', date: '2026-06-04', maxMarks: 50, marks: 42, grade: 'A', uploadedBy: 'Praveen Reddy', uploadDate: '2026-06-05' }], achievements: [{ id: 1, title: 'Science Fair Participation', category: 'Academic', date: '2026-05-20', description: 'Represented Grade 7A in the school science fair.', uploadedBy: 'Praveen Reddy', uploadDate: '2026-05-20' }], fees: [{ id: 1, type: 'Tuition Fee', amount: 8000, dueDate: '2026-06-05', paid: 8000, pending: 0, status: 'Paid', lastPayment: '2026-06-03' }] },
-  { id: 'STU002', rollNumber: '2526002', name: 'Meena Sharma', grade: '7', section: 'A', dateOfBirth: '2013-07-22', gender: 'Female', bloodGroup: 'A+', address: 'Jubilee Hills, Hyderabad', admissionDate: '2021-06-10', healthRecord: 'No known allergies.', status: 'Active', studentLoginId: '2526002', studentPassword: '2526002', parentLoginId: 'P2526002', parentPassword: 'P2526002', father: { name: 'Ramesh Sharma', occupation: 'Business Owner', contact: '+91 88776 65544', email: 'ramesh.sharma@gmail.com' }, mother: { name: 'Sunita Sharma', occupation: 'Homemaker', contact: '+91 77665 54433', email: 'sunita.sharma@gmail.com' }, guardian: null, busRoute: 'Route 1 - Jubilee Hills', busNumber: 'AP 09 AB 1111', feesCategory: 'Regular', previousGrade: '6', promotedOn: '2026-04-01', dropoutDate: '', dropoutReason: '', rejoinDate: '', passoutDate: '', passoutYear: '', results: [], achievements: [], fees: [{ id: 1, type: 'Tuition Fee', amount: 8000, dueDate: '2026-06-05', paid: 0, pending: 8000, status: 'Pending', lastPayment: '-' }] },
-  { id: 'STU003', rollNumber: '2526003', name: 'Kiran Kumar', grade: '8', section: 'B', dateOfBirth: '2012-01-05', gender: 'Male', bloodGroup: 'B+', address: 'Madhapur, Hyderabad', admissionDate: '2020-06-05', healthRecord: 'Asthma. Has inhaler permission.', status: 'Active', studentLoginId: '2526003', studentPassword: '2526003', parentLoginId: 'P2526003', parentPassword: 'P2526003', father: { name: 'Vijay Kumar', occupation: 'Bank Manager', contact: '+91 70011 22334', email: 'vijay.kumar@gmail.com' }, mother: { name: 'Kavitha Kumar', occupation: 'Accountant', contact: '+91 70022 33445', email: 'kavitha.kumar@gmail.com' }, guardian: null, busRoute: 'Route 2 - Madhapur', busNumber: 'AP 09 AB 2222', feesCategory: 'Regular', previousGrade: '7', promotedOn: '2026-04-01', dropoutDate: '', dropoutReason: '', rejoinDate: '', passoutDate: '', passoutYear: '', results: [], achievements: [], fees: [{ id: 1, type: 'Tuition Fee', amount: 8000, dueDate: '2026-06-05', paid: 8000, pending: 0, status: 'Paid', lastPayment: '2026-06-01' }] },
-  { id: 'STU004', rollNumber: '2526004', name: 'Priya Nair', grade: '10', section: 'A', dateOfBirth: '2010-09-18', gender: 'Female', bloodGroup: 'AB+', address: 'Gachibowli, Hyderabad', admissionDate: '2018-06-01', healthRecord: 'No known allergies.', status: 'Active', studentLoginId: '2526004', studentPassword: '2526004', parentLoginId: 'P2526004', parentPassword: 'P2526004', father: { name: 'Deepak Nair', occupation: 'Consultant', contact: '+91 99887 76655', email: 'deepak.nair@gmail.com' }, mother: { name: 'Rekha Nair', occupation: 'Doctor', contact: '+91 88998 87766', email: 'rekha.nair@gmail.com' }, guardian: null, busRoute: 'Route 4 - Secunderabad', busNumber: 'AP 09 AB 4444', feesCategory: 'Regular', previousGrade: '9', promotedOn: '2026-04-01', dropoutDate: '', dropoutReason: '', rejoinDate: '', passoutDate: '', passoutYear: '', results: [], achievements: [], fees: [{ id: 1, type: 'Annual Day Event Fee', amount: 500, dueDate: '2026-06-10', paid: 0, pending: 500, status: 'Overdue', lastPayment: '-' }] },
-  { id: 'STU005', rollNumber: '2526005', name: 'Ravi Teja', grade: '6', section: 'C', dateOfBirth: '2013-11-30', gender: 'Male', bloodGroup: 'O-', address: 'Kukatpally, Hyderabad', admissionDate: '2022-06-08', healthRecord: 'No known allergies.', status: 'Dropout', studentLoginId: '2526005', studentPassword: '2526005', parentLoginId: 'P2526005', parentPassword: 'P2526005', father: { name: 'Srinivas Teja', occupation: 'Sales Manager', contact: '+91 91111 22222', email: 'srinivas.teja@gmail.com' }, mother: { name: 'Padma Teja', occupation: 'Homemaker', contact: '+91 92222 33333', email: 'padma.teja@gmail.com' }, guardian: null, busRoute: 'Route 2 - Madhapur', busNumber: 'AP 09 AB 2222', feesCategory: 'Regular', previousGrade: '5', promotedOn: '2025-04-01', dropoutDate: '2026-02-14', dropoutReason: 'Family relocation', rejoinDate: '', passoutDate: '', passoutYear: '', results: [], achievements: [], fees: [] },
-  { id: 'STU006', rollNumber: '2526006', name: 'Sneha Patel', grade: '5', section: 'B', dateOfBirth: '2015-04-12', gender: 'Female', bloodGroup: 'A-', address: 'Ameerpet, Hyderabad', admissionDate: '2022-06-06', healthRecord: 'Lactose intolerant.', status: 'Active', studentLoginId: '2526006', studentPassword: '2526006', parentLoginId: 'P2526006', parentPassword: 'P2526006', father: { name: 'Mohan Patel', occupation: 'Pharmacist', contact: '+91 93333 44444', email: 'mohan.patel@gmail.com' }, mother: { name: 'Geeta Patel', occupation: 'Teacher', contact: '+91 94444 55555', email: 'geeta.patel@gmail.com' }, guardian: null, busRoute: 'Route 1 - Jubilee Hills', busNumber: 'AP 09 AB 1111', feesCategory: 'Scholarship', previousGrade: '4', promotedOn: '2026-04-01', dropoutDate: '', dropoutReason: '', rejoinDate: '', passoutDate: '', passoutYear: '', results: [], achievements: [], fees: [{ id: 1, type: 'Canteen Fee', amount: 2000, dueDate: '2026-06-05', paid: 2000, pending: 0, status: 'Paid', lastPayment: '2026-06-02' }] },
-  { id: 'STU007', rollNumber: '2526007', name: 'Rahul Verma', grade: '9', section: 'A', dateOfBirth: '2011-08-25', gender: 'Male', bloodGroup: 'B-', address: 'Secunderabad, Hyderabad', admissionDate: '2019-06-04', healthRecord: 'No known allergies.', status: 'Active', studentLoginId: '2526007', studentPassword: '2526007', parentLoginId: 'P2526007', parentPassword: 'P2526007', father: { name: 'Sunil Verma', occupation: 'Teacher', contact: '+91 95555 66666', email: 'sunil.verma@gmail.com' }, mother: { name: 'Neeta Verma', occupation: 'Nurse', contact: '+91 96666 77777', email: 'neeta.verma@gmail.com' }, guardian: null, busRoute: 'Route 3 - Banjara Hills', busNumber: 'AP 09 AB 3333', feesCategory: 'Staff Ward', previousGrade: '8', promotedOn: '2026-04-01', dropoutDate: '', dropoutReason: '', rejoinDate: '', passoutDate: '', passoutYear: '', results: [], achievements: [], fees: [] },
-  { id: 'STU008', rollNumber: '2526008', name: 'Divya Krishnan', grade: 'LKG', section: 'A', dateOfBirth: '2021-01-10', gender: 'Female', bloodGroup: 'O+', address: 'Himayatnagar, Hyderabad', admissionDate: '2025-06-01', healthRecord: 'No known allergies.', status: 'Active', studentLoginId: '2526008', studentPassword: '2526008', parentLoginId: 'P2526008', parentPassword: 'P2526008', father: { name: 'Anand Krishnan', occupation: 'Architect', contact: '+91 97777 88888', email: 'anand.krishnan@gmail.com' }, mother: { name: 'Lakshmi Krishnan', occupation: 'Designer', contact: '+91 98888 99999', email: 'lakshmi.krishnan@gmail.com' }, guardian: null, busRoute: 'Route 5 - Himayatnagar', busNumber: 'AP 09 AB 5555', feesCategory: 'Regular', previousGrade: '-', promotedOn: '', dropoutDate: '', dropoutReason: '', rejoinDate: '', passoutDate: '', passoutYear: '', results: [], achievements: [], fees: [] },
-  { id: 'STU009', rollNumber: '2526009', name: 'Aditya Singh', grade: '10', section: 'B', dateOfBirth: '2010-06-03', gender: 'Male', bloodGroup: 'A+', address: 'Begumpet, Hyderabad', admissionDate: '2018-06-02', healthRecord: 'No known allergies.', status: 'Active', studentLoginId: '2526009', studentPassword: '2526009', parentLoginId: 'P2526009', parentPassword: 'P2526009', father: { name: 'Rajesh Singh', occupation: 'Government Officer', contact: '+91 90000 11111', email: 'rajesh.singh@gmail.com' }, mother: { name: 'Meera Singh', occupation: 'Homemaker', contact: '+91 90001 22222', email: 'meera.singh@gmail.com' }, guardian: null, busRoute: 'Route 4 - Secunderabad', busNumber: 'AP 09 AB 4444', feesCategory: 'Regular', previousGrade: '9', promotedOn: '2026-04-01', dropoutDate: '', dropoutReason: '', rejoinDate: '', passoutDate: '', passoutYear: '', results: [], achievements: [], fees: [] },
-  { id: 'STU010', rollNumber: '2526010', name: 'Ananya Das', grade: '3', section: 'C', dateOfBirth: '2016-12-19', gender: 'Female', bloodGroup: 'AB-', address: 'Nampally, Hyderabad', admissionDate: '2023-06-03', healthRecord: 'No known allergies.', status: 'Active', studentLoginId: '2526010', studentPassword: '2526010', parentLoginId: 'P2526010', parentPassword: 'P2526010', father: { name: 'Arnab Das', occupation: 'Marketing Lead', contact: '+91 90002 33333', email: 'arnab.das@gmail.com' }, mother: { name: 'Piya Das', occupation: 'Homemaker', contact: '+91 90003 44444', email: 'piya.das@gmail.com' }, guardian: null, busRoute: 'Route 1 - Jubilee Hills', busNumber: 'AP 09 AB 1111', feesCategory: 'Regular', previousGrade: '2', promotedOn: '2026-04-01', dropoutDate: '', dropoutReason: '', rejoinDate: '', passoutDate: '', passoutYear: '', results: [], achievements: [], fees: [] },
-]
+const initialStudents = []
 
 const emptyStudent = {
   rollNumber: '2526011',
   name: '',
+  casteCategory: 'General',
   grade: '1',
   section: 'A',
   dateOfBirth: '',
@@ -73,17 +92,50 @@ const emptyStudent = {
   guardianRelation: '',
   guardianContact: '',
   guardianEmail: '',
-  busRoute: 'Route 1 - Jubilee Hills',
+  feeCategory: 'General',
+  feesCategory: 'General',
+  staffMemberId: '',
+  staffMemberLink: '',
+  hostelEnrolled: false,
+  canteenSubscribed: false,
+  transportRouteId: '',
+  transportStopIndex: '',
+  busRoute: 'Not using school bus',
+  busStop: '',
   busNumber: 'AP 09 AB 1111',
-  feesCategory: 'Regular',
   photoUrl: '',
+  tuitionFeeAmount: '',
+  hostelFeeAmount: '',
 }
 
 function badgeType(value = '') {
   if (['Active', 'Paid', 'A+', 'A'].includes(value)) return 'success'
   if (['Dropout', 'Overdue', 'F'].includes(value)) return 'danger'
-  if (['Pending', 'Scholarship', 'Staff Ward'].includes(value)) return 'warning'
+  if (['Pending', 'Scholarship', 'Staff Ward', 'Staff Child'].includes(value)) return 'warning'
   return 'neutral'
+}
+
+// Payment date/time fields default to the moment the Add Payment form is opened, not a
+// fixed placeholder -- otherwise a payment recorded without touching these fields would
+// silently save whatever stale date/time happened to be hardcoded here.
+function nowDateTime() {
+  const now = new Date()
+  const pad = (value) => String(value).padStart(2, '0')
+  return {
+    paidDate: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`,
+    paidTime: `${pad(now.getHours())}:${pad(now.getMinutes())}`,
+  }
+}
+
+// Displays a 24-hour "HH:MM" value (what <input type="time"> stores) as "h:MM AM/PM" --
+// raw 24-hour times are easy to misread as the wrong half of the day on a receipt.
+function formatTime12h(value = '') {
+  const [hoursRaw, minutes] = String(value).split(':')
+  const hours = Number(hoursRaw)
+  if (Number.isNaN(hours) || minutes === undefined) return value
+  const period = hours >= 12 ? 'PM' : 'AM'
+  const hours12 = hours % 12 || 12
+  return `${hours12}:${minutes} ${period}`
 }
 
 function gradeFromPercent(percent) {
@@ -98,6 +150,67 @@ function gradeFromPercent(percent) {
 function gradeOrder(grade) {
   const index = grades.indexOf(String(grade))
   return index === -1 ? Number.MAX_SAFE_INTEGER : index
+}
+
+const sortOptions = [
+  { key: 'rollNumber', label: 'Roll Number' },
+  { key: 'name', label: 'Alphabetical (Name)' },
+  { key: 'gradeSection', label: 'Grade & Section' },
+]
+
+function compareStudentsBy(key, first, second) {
+  if (key === 'name') return first.name.localeCompare(second.name)
+  if (key === 'gradeSection') {
+    return gradeOrder(first.grade) - gradeOrder(second.grade) || first.section.localeCompare(second.section)
+  }
+  return String(first.rollNumber).localeCompare(String(second.rollNumber), undefined, { numeric: true })
+}
+
+function sortGrades(values = []) {
+  return Array.from(new Set(values.filter(Boolean))).sort((left, right) => (
+    gradeOrder(left) - gradeOrder(right)
+    || String(left).localeCompare(String(right), undefined, { numeric: true })
+  ))
+}
+
+function sortSections(values = []) {
+  return Array.from(new Set(values.filter(Boolean))).sort((left, right) => (
+    String(left).localeCompare(String(right), undefined, { numeric: true })
+  ))
+}
+
+function routeDisplayName(route = {}) {
+  return route.routeName || route.route || route.name || route.bus || route.id || 'Route'
+}
+
+function routeStopsForRoute(route = {}) {
+  const rawStops = route.stops || route.pickupCheckpoints || route.dropCheckpoints || []
+  if (Array.isArray(rawStops)) {
+    return rawStops
+      .map((stop, index) => {
+        if (typeof stop === 'string') {
+          return { id: String(index), label: stop, distance: '', fee: stop.fee || '' }
+        }
+        return {
+          id: String(stop.id ?? index),
+          label: stop.label || stop.name || `Stop ${index + 1}`,
+          distance: stop.distance || stop.km || '',
+          fee: stop.fee || stop.amount || '',
+        }
+      })
+      .filter((stop) => stop.label)
+  }
+
+  if (typeof rawStops === 'object' && rawStops) {
+    return Object.entries(rawStops).map(([id, stop], index) => ({
+      id: String(id ?? index),
+      label: stop?.label || stop?.name || `Stop ${index + 1}`,
+      distance: stop?.distance || '',
+      fee: stop?.fee || '',
+    }))
+  }
+
+  return []
 }
 
 function normalizeExamRecord(result, student) {
@@ -190,12 +303,37 @@ function normalizeFeeRecord(fee) {
   }
 }
 
+function studentFeeTotals(student) {
+  const fees = student.fees || []
+  return fees.reduce((summary, fee) => ({
+    totalAmount: summary.totalAmount + Number(fee.totalAmount || 0),
+    totalPaid: summary.totalPaid + Number(fee.totalPaid || 0),
+    totalPending: summary.totalPending + Number(fee.totalPending || 0),
+    hasFees: true,
+  }), { totalAmount: 0, totalPaid: 0, totalPending: 0, hasFees: fees.length > 0 })
+}
+
 function normalizeStudent(student) {
   return {
     ...student,
+    casteCategory: student.casteCategory || 'General',
+    feeCategory: student.feeCategory || student.feesCategory || 'General',
+    feesCategory: student.feesCategory || student.feeCategory || 'General',
+    hostelEnrolled: csvBoolean(student.hostelEnrolled, false),
+    canteenSubscribed: csvBoolean(student.canteenSubscribed, false),
+    staffMemberId: student.staffMemberId || '',
+    staffMemberLink: student.staffMemberLink || student.staffMemberId || '',
+    transportRouteId: student.transportRouteId || '',
+    transportStopIndex: student.transportStopIndex || '',
     results: (student.results || []).map((result) => normalizeExamRecord(result, student)),
     fees: (student.fees || []).map(normalizeFeeRecord),
   }
+}
+
+function csvBoolean(value, fallback = false) {
+  const normalized = String(value ?? '').trim().toLowerCase()
+  if (!normalized) return fallback
+  return ['yes', 'y', 'true', '1', 'on'].includes(normalized)
 }
 
 function calculateExamTotals(subjectRows) {
@@ -359,28 +497,59 @@ function ResultCard({ result }) {
 }
 
 export default function Students() {
-  const { showToast } = useOutletContext()
+  const { session, school, showToast } = useOutletContext()
+  const schoolId = session?.schoolId || ''
   const [students, setStudents] = useState(() => initialStudents.map(normalizeStudent))
   const [globalAchievements, setGlobalAchievements] = useState(() => getAchievements())
   const [sharedExamMarks, setSharedExamMarks] = useState(() => getExamMarks())
+  const [schoolGrades, setSchoolGrades] = useState([])
+  const [schoolSettings, setSchoolSettings] = useState(defaultSchoolSettings)
+  const [teachers, setTeachers] = useState([])
+  const [transportRoutes, setTransportRoutes] = useState([])
+  const [filterSections, setFilterSections] = useState([])
+  const [draftSections, setDraftSections] = useState([])
   const [search, setSearch] = useState('')
   const [gradeFilter, setGradeFilter] = useState('All')
   const [sectionFilter, setSectionFilter] = useState('All')
   const [statusFilter, setStatusFilter] = useState('All')
   const [genderFilter, setGenderFilter] = useState('All')
   const [feeFilter, setFeeFilter] = useState('All')
+  const [sortPrimary, setSortPrimary] = useState('rollNumber')
+  const [sortSecondary, setSortSecondary] = useState('none')
   const [selectedStudent, setSelectedStudent] = useState(null)
   const [activeTab, setActiveTab] = useState('Personal Info')
   const [showCredentials, setShowCredentials] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
-  const [csvOpen, setCsvOpen] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
+  const [importFileName, setImportFileName] = useState('')
+  const [importHeaders, setImportHeaders] = useState([])
+  const [importRows, setImportRows] = useState([])
+  const [importMappings, setImportMappings] = useState([])
+  const [importMergeGroups, setImportMergeGroups] = useState([])
+  const [importSource, setImportSource] = useState('')
+  const [mappingLoading, setMappingLoading] = useState(false)
+  const [importing, setImporting] = useState(false)
+  const [importProgress, setImportProgress] = useState(null)
+  const [importSummary, setImportSummary] = useState(null)
+  const autoCloseImportTimeoutRef = useRef(null)
+  const [sheetLink, setSheetLink] = useState('')
+  const [deleteAllOpen, setDeleteAllOpen] = useState(false)
+  const [deletingAll, setDeletingAll] = useState(false)
+  const [deleteAllProgress, setDeleteAllProgress] = useState({ done: 0, total: 0 })
   const [promotionOpen, setPromotionOpen] = useState(false)
   const [promotionStep, setPromotionStep] = useState(1)
   const [promotedYear, setPromotedYear] = useState('')
   const [exceptions, setExceptions] = useState([])
   const [exceptionSearch, setExceptionSearch] = useState('')
   const [moreRowId, setMoreRowId] = useState(null)
+  const [editingStudentId, setEditingStudentId] = useState(null)
+  const [gradeSelectionMode, setGradeSelectionMode] = useState('existing')
+  const [sectionSelectionMode, setSectionSelectionMode] = useState('existing')
+  const [customGradeValue, setCustomGradeValue] = useState('')
+  const [customSectionValue, setCustomSectionValue] = useState('')
   const [studentDraft, setStudentDraft] = useState(emptyStudent)
+  const [staffSearch, setStaffSearch] = useState('')
+  const [savingStudent, setSavingStudent] = useState(false)
   const [examDraft, setExamDraft] = useState({
     examName: '',
     examType: 'Unit Test',
@@ -389,28 +558,188 @@ export default function Students() {
   })
   const [achievementDraft, setAchievementDraft] = useState({ title: '', category: 'Academic', date: '2026-06-11', description: '' })
   const [paymentFeeId, setPaymentFeeId] = useState(null)
-  const [paymentDraft, setPaymentDraft] = useState({ amount: '', paidDate: '2026-06-11', paidTime: '10:00', method: 'Cash', reference: '', notes: '' })
+  const [paymentDraft, setPaymentDraft] = useState({ amount: '', method: 'Cash', reference: '', notes: '' })
+  const [editFeeId, setEditFeeId] = useState(null)
+  const [editFeeAmountDraft, setEditFeeAmountDraft] = useState('')
+  const [selectedPaymentsByFee, setSelectedPaymentsByFee] = useState({})
+  const [receiptData, setReceiptData] = useState(null)
 
   useEffect(() => subscribeToAchievements((records) => setGlobalAchievements([...records])), [])
   useEffect(() => subscribeToExamMarks((records) => setSharedExamMarks([...records])), [])
+  useEffect(() => () => {
+    if (autoCloseImportTimeoutRef.current) window.clearTimeout(autoCloseImportTimeoutRef.current)
+  }, [])
+  useEffect(() => {
+    let active = true
+
+    const loadSchoolData = async () => {
+      if (!schoolId) {
+        setTeachers([])
+        setTransportRoutes([])
+        setSchoolSettings(defaultSchoolSettings)
+        return
+      }
+
+      try {
+        const [settings, teacherRecords, routeRecords] = await Promise.all([
+          getSchoolSettings(schoolId),
+          fetchTeachers(schoolId),
+          fetchTransportRoutes(schoolId),
+        ])
+        if (!active) return
+        setSchoolSettings(settings || defaultSchoolSettings)
+        setTeachers(teacherRecords || [])
+        setTransportRoutes(routeRecords || [])
+      } catch {
+        if (active) {
+          setSchoolSettings(defaultSchoolSettings)
+          setTeachers([])
+          setTransportRoutes([])
+        }
+      }
+    }
+
+    loadSchoolData()
+    return () => {
+      active = false
+    }
+  }, [schoolId])
+
+  useEffect(() => {
+    let active = true
+
+    const loadStudents = async () => {
+      if (!schoolId) return
+      try {
+        const records = await fetchStudents(schoolId)
+        if (active) {
+          setStudents((Array.isArray(records) ? records : []).map(normalizeStudent))
+        }
+      } catch {
+        if (active) {
+          // keep local state if Firestore fetch fails
+        }
+      }
+    }
+
+    loadStudents()
+    return () => {
+      active = false
+    }
+  }, [schoolId])
+
+  useEffect(() => {
+    let active = true
+
+    const loadGrades = async () => {
+      if (!schoolId) {
+        setSchoolGrades([])
+        return
+      }
+
+      try {
+        const activeGrades = await getActiveGradesForSchool(schoolId)
+        if (active) {
+          setSchoolGrades(activeGrades)
+        }
+      } catch {
+        if (active) {
+          setSchoolGrades([])
+        }
+      }
+    }
+
+    loadGrades()
+    return () => {
+      active = false
+    }
+  }, [schoolId])
+
+  useEffect(() => {
+    let active = true
+
+    const loadSections = async () => {
+      if (!schoolId) {
+        setFilterSections([])
+        return
+      }
+
+      try {
+        if (gradeFilter === 'All') {
+          if (!schoolGrades.length) {
+            if (active) {
+              setFilterSections([])
+            }
+          } else {
+            const responses = await Promise.all(schoolGrades.map((grade) => getSectionsForClass(schoolId, grade)))
+            const merged = sortSections(responses.flat())
+            if (active) {
+              setFilterSections(merged)
+            }
+          }
+        } else {
+          const response = await getSectionsForClass(schoolId, gradeFilter)
+          if (active) {
+            setFilterSections(response)
+          }
+        }
+      } catch {
+        if (active) {
+          setFilterSections([])
+        }
+      }
+    }
+
+    loadSections()
+    return () => {
+      active = false
+    }
+  }, [gradeFilter, schoolId, schoolGrades])
+
+  const activeDraftGrade = gradeSelectionMode === 'custom' ? customGradeValue.trim() : studentDraft.grade
+  useEffect(() => {
+    let active = true
+
+    const loadDraftSections = async () => {
+      if (!schoolId || !activeDraftGrade) {
+        setDraftSections([])
+        return
+      }
+
+      try {
+        const response = await getSectionsForClass(schoolId, activeDraftGrade)
+        if (active) {
+          setDraftSections(response)
+        }
+      } catch {
+        if (active) {
+          setDraftSections([])
+        }
+      }
+    }
+
+    loadDraftSections()
+    return () => {
+      active = false
+    }
+  }, [activeDraftGrade, schoolId])
 
   const filteredStudents = useMemo(() => {
     const query = search.trim().toLowerCase()
     return students.filter((student) => {
-      const matchesSearch = !query || `${student.name} ${student.rollNumber} ${student.father.name} ${student.mother.name} ${student.father.contact}`.toLowerCase().includes(query)
+      const matchesSearch = !query || `${student.name} ${student.rollNumber} ${student.father?.name || ''} ${student.mother?.name || ''} ${student.father?.contact || ''}`.toLowerCase().includes(query)
       const matchesGrade = gradeFilter === 'All' || student.grade === gradeFilter
       const matchesSection = sectionFilter === 'All' || student.section === sectionFilter
       const matchesStatus = statusFilter === 'All' || student.status === statusFilter
       const matchesGender = genderFilter === 'All' || student.gender === genderFilter
-      const matchesFee = feeFilter === 'All' || student.feesCategory === feeFilter
+      const matchesFee = feeFilter === 'All' || (student.feeCategory || student.feesCategory || 'General') === feeFilter
       return matchesSearch && matchesGrade && matchesSection && matchesStatus && matchesGender && matchesFee
     }).sort((first, second) => (
-      gradeOrder(first.grade) - gradeOrder(second.grade)
-      || first.section.localeCompare(second.section)
-      || String(first.rollNumber).localeCompare(String(second.rollNumber), undefined, { numeric: true })
-      || first.name.localeCompare(second.name)
+      compareStudentsBy(sortPrimary, first, second)
+      || (sortSecondary !== 'none' && sortSecondary !== sortPrimary ? compareStudentsBy(sortSecondary, first, second) : 0)
+      || compareStudentsBy('rollNumber', first, second)
     ))
-  }, [feeFilter, genderFilter, gradeFilter, search, sectionFilter, statusFilter, students])
+  }, [feeFilter, genderFilter, gradeFilter, search, sectionFilter, sortPrimary, sortSecondary, statusFilter, students])
 
   const selectedAchievements = useMemo(
     () => (selectedStudent ? globalAchievements.filter((achievement) => achievement.studentId === selectedStudent.id) : []),
@@ -430,6 +759,132 @@ export default function Students() {
   const searchedExceptions = activeStudents.filter((student) => `${student.name} ${student.grade}${student.section}`.toLowerCase().includes(exceptionSearch.trim().toLowerCase()))
   const promotedCount = activeStudents.filter((student) => !exceptions.includes(student.id) && student.grade !== '10').length
   const passoutCount = activeStudents.filter((student) => !exceptions.includes(student.id) && student.grade === '10').length
+  const availableGrades = schoolGrades
+  const availableFilterSections = filterSections
+  const availableDraftSections = draftSections
+
+  useEffect(() => {
+    if (sectionFilter !== 'All' && !availableFilterSections.includes(sectionFilter)) {
+      setSectionFilter('All')
+    }
+  }, [availableFilterSections, sectionFilter])
+
+  useEffect(() => {
+    if (!addOpen || !editingStudentId) return
+    if (gradeSelectionMode === 'custom' && customGradeValue && availableGrades.includes(customGradeValue)) {
+      setGradeSelectionMode('existing')
+      setStudentDraft((current) => ({ ...current, grade: customGradeValue }))
+      setCustomGradeValue('')
+    }
+  }, [addOpen, availableGrades, customGradeValue, editingStudentId, gradeSelectionMode])
+
+  useEffect(() => {
+    if (!addOpen || !editingStudentId) return
+    if (sectionSelectionMode === 'custom' && customSectionValue && availableDraftSections.includes(customSectionValue)) {
+      setSectionSelectionMode('existing')
+      setStudentDraft((current) => ({ ...current, section: customSectionValue }))
+      setCustomSectionValue('')
+    }
+  }, [addOpen, availableDraftSections, customSectionValue, editingStudentId, sectionSelectionMode])
+
+  useEffect(() => {
+    if (!addOpen || editingStudentId) return
+    if (gradeSelectionMode === 'existing' && availableGrades.length && !availableGrades.includes(studentDraft.grade)) {
+      setStudentDraft((current) => ({ ...current, grade: availableGrades[0], section: availableDraftSections[0] || '' }))
+    }
+  }, [addOpen, availableDraftSections, availableGrades, editingStudentId, gradeSelectionMode, studentDraft.grade])
+
+  useEffect(() => {
+    if (!addOpen || editingStudentId) return
+    if (sectionSelectionMode === 'existing' && availableDraftSections.length && !availableDraftSections.includes(studentDraft.section)) {
+      setStudentDraft((current) => ({ ...current, section: availableDraftSections[0] }))
+    }
+  }, [addOpen, availableDraftSections, editingStudentId, sectionSelectionMode, studentDraft.section])
+
+  // Fee defaults are only fetched once at page mount. If they were changed on the Fees
+  // page in the same session, this page wouldn't otherwise see the update without a full
+  // reload -- called (fire-and-forget) whenever Add Student / Bulk Import is opened so the
+  // auto-fill and import preview use the latest saved defaults, not what loaded at mount.
+  const refreshSchoolSettings = () => {
+    if (!schoolId) return
+    getSchoolSettings(schoolId).then(setSchoolSettings).catch(() => {})
+  }
+
+  const openStudentEditor = (student = null) => {
+    if (!student) {
+      setEditingStudentId(null)
+      setGradeSelectionMode('existing')
+      setSectionSelectionMode('existing')
+      setCustomGradeValue('')
+      setCustomSectionValue('')
+      setStaffSearch('')
+      const initialGrade = availableGrades[0] || ''
+      setStudentDraft({
+        ...emptyStudent,
+        grade: initialGrade,
+        section: '',
+        feeCategory: 'General',
+        feesCategory: 'General',
+        hostelEnrolled: false,
+        canteenSubscribed: false,
+        busRoute: 'Not using school bus',
+        busStop: '',
+        transportRouteId: '',
+        transportStopIndex: '',
+        tuitionFeeAmount: schoolSettings.gradeFeeDefaults?.[initialGrade] || '',
+        hostelFeeAmount: schoolSettings.hostelFeeDefault || '',
+      })
+      setAddOpen(true)
+      return
+    }
+
+    setEditingStudentId(student.id)
+    setGradeSelectionMode(schoolGrades.includes(student.grade) || grades.includes(student.grade) ? 'existing' : 'custom')
+    setSectionSelectionMode(availableDraftSections.includes(student.section) ? 'existing' : 'custom')
+    setCustomGradeValue(schoolGrades.includes(student.grade) || grades.includes(student.grade) ? '' : student.grade)
+    setCustomSectionValue(availableDraftSections.includes(student.section) ? '' : student.section)
+    setStaffSearch('')
+    setStudentDraft({
+      ...emptyStudent,
+      ...student,
+      fatherName: student.father?.name || '',
+      fatherOccupation: student.father?.occupation || '',
+      fatherContact: student.father?.contact || '',
+      fatherEmail: student.father?.email || '',
+      motherName: student.mother?.name || '',
+      motherOccupation: student.mother?.occupation || '',
+      motherContact: student.mother?.contact || '',
+      motherEmail: student.mother?.email || '',
+      guardianName: student.guardian?.name || '',
+      guardianRelation: student.guardian?.relation || '',
+      guardianContact: student.guardian?.contact || '',
+      guardianEmail: student.guardian?.email || '',
+      grade: student.grade,
+      section: student.section,
+      feeCategory: student.feeCategory || student.feesCategory || 'General',
+      feesCategory: student.feesCategory || student.feeCategory || 'General',
+      staffMemberId: student.staffMemberId || '',
+      staffMemberLink: student.staffMemberLink || student.staffMemberId || '',
+      hostelEnrolled: Boolean(student.hostelEnrolled),
+      canteenSubscribed: Boolean(student.canteenSubscribed),
+      busRoute: student.busRoute || 'Not using school bus',
+      busStop: student.busStop || '',
+      transportRouteId: student.transportRouteId || '',
+      transportStopIndex: student.transportStopIndex || '',
+    })
+    setAddOpen(true)
+  }
+
+  const closeStudentEditor = (nextDraft = { ...emptyStudent }) => {
+    setAddOpen(false)
+    setEditingStudentId(null)
+    setGradeSelectionMode('existing')
+    setSectionSelectionMode('existing')
+    setCustomGradeValue('')
+    setCustomSectionValue('')
+    setStaffSearch('')
+    setStudentDraft(nextDraft)
+  }
 
   const updateDraft = (key, value) => {
     setStudentDraft((current) => {
@@ -440,22 +895,111 @@ export default function Students() {
         next.parentLoginId = `P${value}`
         next.parentPassword = `P${value}`
       }
+      if (key === 'feeCategory') {
+        next.feesCategory = value
+        if (value !== 'Staff Child') {
+          next.staffMemberId = ''
+          next.staffMemberLink = ''
+        }
+      }
+      if (key === 'feesCategory') {
+        next.feeCategory = value
+        if (value !== 'Staff Child') {
+          next.staffMemberId = ''
+          next.staffMemberLink = ''
+        }
+      }
+      if (key === 'staffMemberId' || key === 'staffMemberLink') {
+        next.staffMemberId = value
+        next.staffMemberLink = value
+      }
+      if (key === 'busRoute') {
+        next.busRoute = value
+        next.transportRouteId = value && value !== 'Not using school bus' ? value : ''
+        next.busStop = ''
+        next.transportStopIndex = ''
+      }
+      if (key === 'transportRouteId') {
+        next.transportRouteId = value
+        const matchedRoute = transportRoutes.find((route) => route.id === value)
+        next.busRoute = matchedRoute ? routeDisplayName(matchedRoute) : (value || 'Not using school bus')
+        next.busStop = ''
+        next.transportStopIndex = ''
+      }
+      if (key === 'busStop') {
+        next.busStop = value
+      }
+      if (key === 'transportStopIndex') {
+        next.transportStopIndex = value
+      }
+      if (key === 'hostelEnrolled' && value) {
+        next.canteenSubscribed = false
+      }
+      if (key === 'grade' && !editingStudentId) {
+        next.tuitionFeeAmount = schoolSettings.gradeFeeDefaults?.[value] || ''
+      }
+      if (key === 'hostelEnrolled' && value && !next.hostelFeeAmount) {
+        next.hostelFeeAmount = schoolSettings.hostelFeeDefault || ''
+      }
       return next
     })
   }
 
-  const saveStudent = () => {
+  const saveStudent = async () => {
+    const resolvedGrade = (gradeSelectionMode === 'custom' ? customGradeValue : studentDraft.grade).trim()
+    const resolvedSection = (sectionSelectionMode === 'custom' ? customSectionValue : studentDraft.section).trim().toUpperCase()
+    const resolvedFeeCategory = studentDraft.feeCategory || studentDraft.feesCategory || 'General'
+    const resolvedStaffMember = String(studentDraft.staffMemberLink || studentDraft.staffMemberId || '').trim()
+
     if (!studentDraft.name.trim() || !studentDraft.dateOfBirth || !studentDraft.fatherContact.trim()) {
       showToast('Student name, date of birth, and at least father contact are required.', 'warning')
       return
     }
 
-    const student = {
-      id: `STU${String(students.length + 1).padStart(3, '0')}`,
-      rollNumber: studentDraft.rollNumber,
-      name: studentDraft.name,
-      grade: studentDraft.grade,
-      section: studentDraft.section,
+    if (!resolvedGrade) {
+      showToast('Choose or add a class before saving the student.', 'warning')
+      return
+    }
+
+    if (!resolvedSection) {
+      showToast('Choose or add a section before saving the student.', 'warning')
+      return
+    }
+
+    if (resolvedFeeCategory === 'Staff Child' && !resolvedStaffMember) {
+      showToast('Select the staff member linked to this Staff Child student.', 'warning')
+      return
+    }
+
+    const existingStudent = editingStudentId ? students.find((student) => student.id === editingStudentId) : null
+    if (existingStudent && existingStudent.section !== resolvedSection) {
+      const proceed = window.confirm(`Changing the section from ${existingStudent.section} to ${resolvedSection} will keep all existing records. Continue?`)
+      if (!proceed) return
+    }
+
+    let fees = existingStudent?.fees || []
+    if (!editingStudentId) {
+      const tuitionAmount = Number(studentDraft.tuitionFeeAmount || 0)
+      if (tuitionAmount > 0) {
+        fees = [...fees, buildFeeEntry({ type: 'Annual Tuition Fee', amount: tuitionAmount, academicYear: schoolSettings.academicYear, idSuffix: 'tuition' })]
+      }
+    }
+    const hostelJustEnabled = Boolean(studentDraft.hostelEnrolled) && !existingStudent?.hostelEnrolled
+    if (hostelJustEnabled) {
+      const hostelAmount = Number(studentDraft.hostelFeeAmount || 0)
+      const alreadyHasHostelFee = fees.some((fee) => fee.type === 'Hostel Fee' && fee.academicYear === schoolSettings.academicYear)
+      if (hostelAmount > 0 && !alreadyHasHostelFee) {
+        fees = [...fees, buildFeeEntry({ type: 'Hostel Fee', amount: hostelAmount, academicYear: schoolSettings.academicYear, idSuffix: 'hostel' })]
+      }
+    }
+
+    const baseStudent = {
+      id: existingStudent?.id || `STU${String(students.length + 1).padStart(3, '0')}`,
+      rollNumber: String(studentDraft.rollNumber || '').trim(),
+      name: String(studentDraft.name || '').trim(),
+      casteCategory: String(studentDraft.casteCategory || 'General').trim(),
+      grade: resolvedGrade,
+      section: resolvedSection,
       dateOfBirth: studentDraft.dateOfBirth,
       gender: studentDraft.gender,
       bloodGroup: studentDraft.bloodGroup,
@@ -464,41 +1008,99 @@ export default function Students() {
       admissionDate: studentDraft.admissionDate,
       healthRecord: studentDraft.healthRecord,
       status: studentDraft.status,
-      studentLoginId: studentDraft.rollNumber,
-      studentPassword: studentDraft.rollNumber,
-      parentLoginId: `P${studentDraft.rollNumber}`,
-      parentPassword: `P${studentDraft.rollNumber}`,
+      feeCategory: resolvedFeeCategory,
+      feesCategory: resolvedFeeCategory,
+      staffMemberId: resolvedStaffMember,
+      staffMemberLink: resolvedStaffMember,
+      hostelEnrolled: Boolean(studentDraft.hostelEnrolled),
+      canteenSubscribed: Boolean(studentDraft.canteenSubscribed),
+      transportRouteId: studentDraft.transportRouteId || '',
+      transportStopIndex: studentDraft.transportStopIndex || '',
+      busRoute: studentDraft.busRoute,
+      busStop: studentDraft.busStop,
+      busNumber: studentDraft.busNumber,
+      fatherName: studentDraft.fatherName,
+      fatherOccupation: studentDraft.fatherOccupation,
+      fatherContact: studentDraft.fatherContact,
+      fatherEmail: studentDraft.fatherEmail,
+      motherName: studentDraft.motherName,
+      motherOccupation: studentDraft.motherOccupation,
+      motherContact: studentDraft.motherContact,
+      motherEmail: studentDraft.motherEmail,
+      guardianName: studentDraft.guardianName,
+      guardianRelation: studentDraft.guardianRelation,
+      guardianContact: studentDraft.guardianContact,
+      guardianEmail: studentDraft.guardianEmail,
+      studentLoginId: String(studentDraft.rollNumber || '').trim(),
+      studentPassword: String(studentDraft.rollNumber || '').trim(),
+      parentLoginId: `P${String(studentDraft.rollNumber || '').trim()}`,
+      parentPassword: `P${String(studentDraft.rollNumber || '').trim()}`,
       father: { name: studentDraft.fatherName, occupation: studentDraft.fatherOccupation, contact: studentDraft.fatherContact, email: studentDraft.fatherEmail },
       mother: { name: studentDraft.motherName, occupation: studentDraft.motherOccupation, contact: studentDraft.motherContact, email: studentDraft.motherEmail },
       guardian: studentDraft.guardianName ? { name: studentDraft.guardianName, relation: studentDraft.guardianRelation, contact: studentDraft.guardianContact, email: studentDraft.guardianEmail } : null,
-      busRoute: studentDraft.busRoute,
-      busNumber: studentDraft.busNumber,
-      feesCategory: studentDraft.feesCategory,
-      previousGrade: '',
-      promotedOn: '',
-      promotedAt: '',
-      dropoutDate: '',
-      dropoutAt: '',
-      dropoutReason: '',
-      rejoinDate: '',
-      rejoinAt: '',
-      passoutDate: '',
-      passoutAt: '',
-      passoutYear: '',
-      results: [],
-      achievements: [],
-      fees: [],
+      previousGrade: existingStudent?.previousGrade || '',
+      promotedOn: existingStudent?.promotedOn || '',
+      promotedAt: existingStudent?.promotedAt || '',
+      dropoutDate: existingStudent?.dropoutDate || '',
+      dropoutAt: existingStudent?.dropoutAt || '',
+      dropoutReason: existingStudent?.dropoutReason || '',
+      rejoinDate: existingStudent?.rejoinDate || '',
+      rejoinAt: existingStudent?.rejoinAt || '',
+      passoutDate: existingStudent?.passoutDate || '',
+      passoutAt: existingStudent?.passoutAt || '',
+      passoutYear: existingStudent?.passoutYear || '',
+      results: existingStudent?.results || [],
+      achievements: existingStudent?.achievements || [],
+      fees,
     }
 
-    setStudents((current) => [...current, student])
-    setStudentDraft({ ...emptyStudent, rollNumber: String(Number(studentDraft.rollNumber) + 1) })
-    setAddOpen(false)
-    showToast('Student added and credentials generated', 'success')
+    setSavingStudent(true)
+    try {
+      if (schoolId) {
+        await saveStudentRecord(schoolId, baseStudent)
+      }
+
+      if (editingStudentId) {
+        setStudents((current) => current.map((student) => (student.id === editingStudentId ? { ...student, ...baseStudent, results: student.results || [], achievements: student.achievements || [], fees: student.fees || [] } : student)))
+        setSelectedStudent((current) => (current?.id === editingStudentId ? { ...current, ...baseStudent, results: current.results || [], achievements: current.achievements || [], fees: current.fees || [] } : current))
+        showToast('Student updated and previous records preserved.', 'success')
+        closeStudentEditor()
+      } else {
+        setStudents((current) => [...current, baseStudent])
+        closeStudentEditor({ ...emptyStudent, rollNumber: String(Number(studentDraft.rollNumber) + 1) })
+        showToast('Student added and credentials generated', 'success')
+      }
+    } catch (error) {
+      showToast(error.message || 'Unable to save student.', 'error')
+    } finally {
+      setSavingStudent(false)
+    }
+
+    if (resolvedGrade && !schoolGrades.includes(resolvedGrade)) {
+      setSchoolGrades((current) => sortGrades([...current, resolvedGrade]))
+    }
+    if (resolvedSection) {
+      setFilterSections((current) => sortSections([...current, resolvedSection]))
+      setDraftSections((current) => sortSections([...current, resolvedSection]))
+    }
+
   }
 
-  const updateStudent = (id, updater) => {
-    setStudents((current) => current.map((student) => (student.id === id ? updater(student) : student)))
-    setSelectedStudent((current) => (current?.id === id ? updater(current) : current))
+  const updateStudent = async (id, updater) => {
+    const current = students.find((student) => student.id === id)
+    if (!current) return
+    const nextStudent = updater(current)
+
+    setStudents((currentList) => currentList.map((student) => (student.id === id ? nextStudent : student)))
+    setSelectedStudent((currentSelected) => (currentSelected?.id === id ? nextStudent : currentSelected))
+
+    if (schoolId) {
+      try {
+        await saveStudentRecord(schoolId, nextStudent)
+      } catch (error) {
+        showToast(error.message || 'Unable to save changes to Firestore.', 'error')
+      }
+    }
   }
 
   const resetCredentials = (student) => {
@@ -604,8 +1206,6 @@ export default function Students() {
     setPaymentFeeId(fee.id)
     setPaymentDraft({
       amount: fee.totalPending || '',
-      paidDate: '2026-06-11',
-      paidTime: '10:00',
       method: 'Cash',
       reference: '',
       notes: '',
@@ -631,8 +1231,10 @@ export default function Students() {
           {
             id: `PAY${Date.now()}`,
             amount,
-            paidDate: paymentDraft.paidDate,
-            paidTime: paymentDraft.paidTime,
+            // Captured fresh right now, not from a form field -- a payment's recorded
+            // time must be the real moment it was entered, not a pre-filled value that
+            // could go stale while the form is being filled in.
+            ...nowDateTime(),
             method: paymentDraft.method,
             reference: paymentDraft.reference,
             notes: paymentDraft.notes,
@@ -655,6 +1257,52 @@ export default function Students() {
     showToast('Payment added to fee history', 'success')
   }
 
+  const openEditFeeAmount = (fee) => {
+    setEditFeeId(fee.id)
+    setEditFeeAmountDraft(String(fee.totalAmount ?? ''))
+  }
+
+  const saveFeeAmountEdit = () => {
+    if (!selectedStudent || !editFeeId) return
+
+    const totalAmount = Number(editFeeAmountDraft || 0)
+    if (totalAmount < 0) {
+      showToast('Enter a valid fee amount.', 'warning')
+      return
+    }
+
+    updateStudent(selectedStudent.id, (student) => ({
+      ...student,
+      fees: student.fees.map((fee) => {
+        if (fee.id !== editFeeId) return fee
+        const totalPending = Math.max(totalAmount - Number(fee.totalPaid || 0), 0)
+        return {
+          ...fee,
+          totalAmount,
+          totalPending,
+          status: totalPending === 0 ? 'Paid' : Number(fee.totalPaid || 0) > 0 ? 'Partial' : 'Pending',
+        }
+      }),
+    }))
+    setEditFeeId(null)
+    showToast('Fee amount updated for this student. Grade Fee Defaults and other students are unaffected.', 'success')
+  }
+
+  const togglePaymentSelection = (feeId, paymentId) => {
+    setSelectedPaymentsByFee((current) => {
+      const selected = current[feeId] || []
+      return {
+        ...current,
+        [feeId]: selected.includes(paymentId) ? selected.filter((id) => id !== paymentId) : [...selected, paymentId],
+      }
+    })
+  }
+
+  const printReceipt = (fee, payments) => {
+    setReceiptData({ fee, payments, student: selectedStudent.name, rollNumber: selectedStudent.rollNumber, className: `${selectedStudent.grade}${selectedStudent.section}` })
+    window.setTimeout(() => window.print(), 50)
+  }
+
   const completePromotion = () => {
     const stamp = lifecycleStamp()
     setStudents((current) => current.map((student) => {
@@ -674,9 +1322,176 @@ export default function Students() {
     showToast('Credentials copied simulation ready for browser clipboard integration.', 'success')
   }
 
-  const importCsv = () => {
-    setCsvOpen(false)
-    showToast('5 students imported successfully', 'success')
+  const resetImportState = () => {
+    setImportFileName('')
+    setImportHeaders([])
+    setImportRows([])
+    setImportMappings([])
+    setImportMergeGroups([])
+    setImportSource('')
+    setMappingLoading(false)
+    setImporting(false)
+    setImportProgress(null)
+    setImportSummary(null)
+  }
+
+  const closeImport = () => {
+    if (autoCloseImportTimeoutRef.current) {
+      window.clearTimeout(autoCloseImportTimeoutRef.current)
+      autoCloseImportTimeoutRef.current = null
+    }
+    setImportOpen(false)
+    setSheetLink('')
+    resetImportState()
+  }
+
+  const runColumnMapping = async (parsed, sourceLabel) => {
+    setImportFileName(sourceLabel)
+    setImportSummary(null)
+    setMappingLoading(true)
+
+    try {
+      setImportHeaders(parsed.headers)
+      setImportRows(parsed.dataRows)
+      const mapping = await getColumnMapping(parsed.headers, parsed.sampleRows, 'students')
+      setImportMappings(mapping.mappings || [])
+      setImportMergeGroups(mapping.mergeGroups || [])
+      setImportSource(mapping.source || 'manual')
+      showToast(`Parsed ${parsed.dataRows.length} student rows. Review mapping before importing.`, 'success')
+    } catch (error) {
+      resetImportState()
+      setImportFileName(sourceLabel)
+      showToast(error.message || 'Unable to read student spreadsheet.', 'warning')
+    } finally {
+      setMappingLoading(false)
+    }
+  }
+
+  const handleImportFileSelect = async (event) => {
+    const file = event.target.files?.[0]
+    if (!file) return
+
+    try {
+      const { rows } = await loadRowsFromSpreadsheetFile(file)
+      if (!rows.length) {
+        resetImportState()
+        setImportFileName(file.name)
+        showToast('The spreadsheet file did not contain any data rows.', 'warning')
+        return
+      }
+      await runColumnMapping(rowObjectsToHeaderRows(rows), file.name)
+    } catch (error) {
+      resetImportState()
+      setImportFileName(file.name)
+      showToast(error.message || 'Unable to read this spreadsheet file.', 'warning')
+    } finally {
+      event.target.value = ''
+    }
+  }
+
+  const loadGoogleSheetForImport = async () => {
+    try {
+      const { rows } = await loadRowsFromGoogleSheet(sheetLink)
+      if (!rows.length) {
+        resetImportState()
+        setImportFileName(sheetLink)
+        showToast('The Google Sheet did not contain any data rows.', 'warning')
+        return
+      }
+      await runColumnMapping(rowObjectsToHeaderRows(rows), sheetLink)
+    } catch (error) {
+      resetImportState()
+      setImportFileName(sheetLink)
+      showToast(error.message || 'Unable to fetch the Google Sheet. Make it public or export it as CSV / Excel and upload the file.', 'warning')
+    }
+  }
+
+  const changeImportMapping = (index, targetField) => {
+    setImportMappings((current) => current.map((mapping, itemIndex) => (
+      itemIndex === index
+        ? {
+            ...mapping,
+            targetField,
+            transformation: targetField ? mapping.transformation || 'none' : 'none',
+            confidence: targetField ? mapping.confidence || 0.5 : 0,
+          }
+        : mapping
+    )))
+  }
+
+  const importValidation = useMemo(() => validateImportRows({
+    dataRows: importRows,
+    headers: importHeaders,
+    mappings: importMappings,
+    mergeGroups: importMergeGroups,
+    importType: 'students',
+    gradeFeeDefaults: schoolSettings.gradeFeeDefaults,
+  }), [importRows, importHeaders, importMappings, importMergeGroups, schoolSettings.gradeFeeDefaults])
+
+  const confirmImport = async () => {
+    if (!schoolId) {
+      showToast('School ID is required before importing to Firestore.', 'warning')
+      return
+    }
+
+    setImporting(true)
+    setImportSummary(null)
+    try {
+      // Re-fetch settings right before importing rather than trusting whatever this page
+      // loaded at mount time -- if Grade Fee Defaults were changed on the Fees page in the
+      // same session without a full reload here, the page-load-time schoolSettings state
+      // would otherwise still be used, silently applying stale defaults.
+      const latestSettings = await getSchoolSettings(schoolId)
+      const result = await importRecords({
+        dataRows: importRows,
+        headers: importHeaders,
+        mappings: importMappings,
+        mergeGroups: importMergeGroups,
+        importType: 'students',
+        schoolId,
+        onProgress: setImportProgress,
+        gradeFeeDefaults: latestSettings.gradeFeeDefaults,
+        hostelFeeDefault: latestSettings.hostelFeeDefault,
+      })
+      setStudents((current) => {
+        const byId = new Map(current.map((student) => [student.rollNumber || student.id, student]))
+        result.importedRecords.forEach((student) => byId.set(student.rollNumber, normalizeStudent(student)))
+        return Array.from(byId.values())
+      })
+      setImportSummary(result)
+      if (result.success === 0 && result.errors.length > 0) {
+        showToast(`Import failed for all ${result.errors.length} row(s) -- download the error report below.`, 'error')
+      } else if (result.errors.length > 0) {
+        showToast(`${result.success} students imported, ${result.errors.length} row(s) failed -- download the error report below.`, 'warning')
+      } else {
+        showToast(`${result.success} students imported successfully.`, 'success')
+        autoCloseImportTimeoutRef.current = window.setTimeout(() => {
+          autoCloseImportTimeoutRef.current = null
+          closeImport()
+        }, 1400)
+      }
+    } catch (error) {
+      showToast(error.message || 'Unable to import students.', 'error')
+    } finally {
+      setImporting(false)
+      setImportProgress(null)
+    }
+  }
+
+  const confirmDeleteAllStudents = async () => {
+    if (!schoolId || deletingAll) return
+    setDeletingAll(true)
+    setDeleteAllProgress({ done: 0, total: students.length })
+    try {
+      await deleteAllStudents(schoolId, (done, total) => setDeleteAllProgress({ done, total }))
+      setStudents([])
+      showToast('All student records have been deleted.', 'success')
+      setDeleteAllOpen(false)
+    } catch (error) {
+      showToast(error.message || 'Unable to delete all student records.', 'error')
+    } finally {
+      setDeletingAll(false)
+    }
   }
 
   const selectedPaymentFee = selectedStudent?.fees.find((fee) => fee.id === paymentFeeId)
@@ -689,7 +1504,7 @@ export default function Students() {
         <StatCard title="Total Students" value={students.length} icon={Users} color="blue" />
         <StatCard title="Active" value={students.filter((student) => student.status === 'Active').length} icon={UserCheck} color="emerald" />
         <StatCard title="Dropout" value={students.filter((student) => student.status === 'Dropout').length} icon={UserX} color="amber" />
-        <StatCard title="Scholarship / Staff Ward" value={students.filter((student) => student.feesCategory !== 'Regular').length} icon={FileText} color="violet" />
+        <StatCard title="Non-General Fee Category" value={students.filter((student) => (student.feeCategory || student.feesCategory || 'General') !== 'General').length} icon={FileText} color="violet" />
       </div>
 
       <section className="rounded-2xl border border-slate-700 bg-slate-800 p-4 shadow-lg">
@@ -700,11 +1515,11 @@ export default function Students() {
               <SearchBar value={search} onChange={setSearch} placeholder="Search student, roll number, or parent name" />
             </label>
             {[
-              ['Grade', gradeFilter, setGradeFilter, ['All', ...grades]],
-              ['Section', sectionFilter, setSectionFilter, ['All', ...sections]],
+              ['Grade', gradeFilter, setGradeFilter, ['All', ...availableGrades]],
+              ['Section', sectionFilter, setSectionFilter, ['All', ...availableFilterSections]],
               ['Status', statusFilter, setStatusFilter, ['All', 'Active', 'Dropout', 'Passout', 'Inactive']],
               ['Gender', genderFilter, setGenderFilter, ['All', 'Male', 'Female']],
-              ['Fees', feeFilter, setFeeFilter, ['All', 'Regular', 'Scholarship', 'Staff Ward']],
+              ['Fees', feeFilter, setFeeFilter, ['All', ...feeCategoryChoices]],
             ].map(([label, value, setter, options]) => (
               <label key={label} className="space-y-2">
                 <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">{label}</span>
@@ -715,16 +1530,31 @@ export default function Students() {
             ))}
           </div>
         </div>
+        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:max-w-md">
+          <label className="space-y-2">
+            <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">Sort By</span>
+            <select className={inputClass(true)} value={sortPrimary} onChange={(event) => setSortPrimary(event.target.value)}>
+              {sortOptions.map((option) => <option key={option.key} value={option.key}>{option.label}</option>)}
+            </select>
+          </label>
+          <label className="space-y-2">
+            <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">Then By</span>
+            <select className={inputClass(true)} value={sortSecondary} onChange={(event) => setSortSecondary(event.target.value)}>
+              <option value="none">None</option>
+              {sortOptions.map((option) => <option key={option.key} value={option.key}>{option.label}</option>)}
+            </select>
+          </label>
+        </div>
         <div className="mt-4 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
           <p className="text-sm text-slate-400">Showing {filteredStudents.length} of {students.length} students</p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => setAddOpen(true)} className="flex h-10 items-center gap-2 rounded-xl bg-blue-500 px-4 text-sm font-semibold text-white hover:bg-blue-600">
+            <button type="button" onClick={() => { refreshSchoolSettings(); openStudentEditor() }} className="flex h-10 items-center gap-2 rounded-xl bg-blue-500 px-4 text-sm font-semibold text-white hover:bg-blue-600">
               <Plus size={16} />
               Add Student
             </button>
-            <button type="button" onClick={() => setCsvOpen(true)} className="flex h-10 items-center gap-2 rounded-xl border border-slate-600 px-4 text-sm font-semibold text-slate-200 hover:bg-slate-700">
+            <button type="button" onClick={() => { refreshSchoolSettings(); setImportOpen(true) }} className="flex h-10 items-center gap-2 rounded-xl border border-slate-600 px-4 text-sm font-semibold text-slate-200 hover:bg-slate-700">
               <Upload size={16} />
-              Bulk Import CSV
+              Bulk Import Spreadsheet
             </button>
             <button type="button" disabled={Boolean(promotedYear)} onClick={() => setPromotionOpen(true)} className="flex h-10 items-center gap-2 rounded-xl bg-violet-500 px-4 text-sm font-semibold text-white hover:bg-violet-600 disabled:cursor-not-allowed disabled:bg-slate-600">
               <Check size={16} />
@@ -732,12 +1562,22 @@ export default function Students() {
             </button>
           </div>
         </div>
+        {students.length > 0 && (
+          <div className="mt-3 flex justify-end">
+            <button type="button" onClick={() => setDeleteAllOpen(true)} className="flex h-10 items-center gap-2 rounded-xl border border-red-500/40 px-3 text-sm font-semibold text-red-300 hover:bg-red-500/10">
+              <Trash2 size={15} />
+              Delete All Students ({students.length})
+            </button>
+          </div>
+        )}
       </section>
 
       <section className="rounded-2xl border border-slate-700 bg-slate-800 p-5 shadow-lg">
         {filteredStudents.length ? (
-          <DataTable columns={['Photo', 'Roll No', 'Student Name', 'Grade & Section', 'Parent Name', 'Contact', 'Bus Route', 'Fees Category', 'Status', 'Actions']} minWidth="1180px">
-            {filteredStudents.map((student) => (
+          <DataTable columns={['Photo', 'Roll No', 'Student Name', 'Caste Category', 'Grade & Section', 'Parent Name', 'Contact', 'Bus Route', 'Fees', 'Status', 'Actions']} minWidth="1360px">
+            {filteredStudents.map((student) => {
+              const feeTotals = studentFeeTotals(student)
+              return (
               <tr key={student.id} className="border-t border-slate-700">
                 <td className="py-3 pr-4">
                   <AvatarPreview name={student.name} photoUrl={student.photoUrl} />
@@ -746,18 +1586,28 @@ export default function Students() {
                 <td className="py-3 pr-4">
                   <button type="button" onClick={() => { setSelectedStudent(student); setActiveTab('Personal Info') }} className="font-semibold text-blue-300 hover:text-blue-200">{student.name}</button>
                 </td>
+                <td className="py-3 pr-4 text-slate-300">{student.casteCategory}</td>
                 <td className="py-3 pr-4 text-slate-300">{student.grade} - {student.section}</td>
-                <td className="py-3 pr-4 text-slate-300">{student.father.name}</td>
-                <td className="py-3 pr-4 text-slate-300">{student.father.contact}</td>
+                <td className="py-3 pr-4 text-slate-300">{student.father?.name || '-'}</td>
+                <td className="py-3 pr-4 text-slate-300">{student.father?.contact || '-'}</td>
                 <td className="py-3 pr-4 text-slate-300">{student.busRoute}</td>
-                <td className="py-3 pr-4"><Badge label={student.feesCategory} type={badgeType(student.feesCategory)} /></td>
+                <td className="py-3 pr-4">
+                  {feeTotals.hasFees ? (
+                    <button type="button" onClick={() => { setSelectedStudent(student); setActiveTab('Fees Summary') }} className="text-left hover:opacity-80">
+                      <p className="text-sm font-semibold text-slate-100">₹{feeTotals.totalPending > 0 ? feeTotals.totalPending.toLocaleString() : feeTotals.totalAmount.toLocaleString()}</p>
+                      <Badge label={feeTotals.totalPending === 0 ? 'Paid' : feeTotals.totalPaid > 0 ? 'Partial' : 'Pending'} type={feeTotals.totalPending === 0 ? 'success' : feeTotals.totalPaid > 0 ? 'warning' : 'danger'} />
+                    </button>
+                  ) : (
+                    <Badge label="No Fee Set" type="neutral" />
+                  )}
+                </td>
                 <td className="py-3 pr-4"><Badge label={student.status} type={badgeType(student.status)} /></td>
                 <td className="py-3">
                   <div className="relative flex gap-2">
                     <button type="button" onClick={() => { setSelectedStudent(student); setActiveTab('Personal Info') }} className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-600 text-slate-300 hover:bg-slate-700" aria-label="View">
                       <Eye size={15} />
                     </button>
-                    <button type="button" onClick={() => { setStudentDraft({ ...emptyStudent, ...student, fatherName: student.father.name, fatherOccupation: student.father.occupation, fatherContact: student.father.contact, fatherEmail: student.father.email, motherName: student.mother.name, motherOccupation: student.mother.occupation, motherContact: student.mother.contact, motherEmail: student.mother.email }); setAddOpen(true) }} className="flex h-9 w-9 items-center justify-center rounded-xl border border-amber-500/40 text-amber-300 hover:bg-amber-500/10" aria-label="Edit">
+                    <button type="button" onClick={() => openStudentEditor(student)} className="flex h-9 w-9 items-center justify-center rounded-xl border border-amber-500/40 text-amber-300 hover:bg-amber-500/10" aria-label="Edit">
                       <Edit size={15} />
                     </button>
                     <button type="button" onClick={() => setMoreRowId((value) => (value === student.id ? null : student.id))} className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-600 text-slate-300 hover:bg-slate-700" aria-label="More">
@@ -775,7 +1625,8 @@ export default function Students() {
                   </div>
                 </td>
               </tr>
-            ))}
+              )
+            })}
           </DataTable>
         ) : (
           <EmptyState icon={Users} title="No students found" subtitle="Change filters or add a new student." />
@@ -802,10 +1653,33 @@ export default function Students() {
                     <p className="mt-1 text-sm text-slate-400">ID-card photo used for student, parent, and teacher dashboard profile display.</p>
                   </div>
                 </div>
+                {(() => {
+                  const feeTotals = studentFeeTotals(selectedStudent)
+                  return (
+                    <div className="rounded-2xl border border-slate-700 bg-slate-900/50 p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <p className="font-bold text-slate-100">Fees</p>
+                        <button type="button" onClick={() => setActiveTab('Fees Summary')} className="text-sm font-semibold text-blue-300 hover:text-blue-200">View full Fees Summary &rarr;</button>
+                      </div>
+                      {feeTotals.hasFees ? (
+                        <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-3">
+                          <InfoCard label="Total Fee" value={`₹${feeTotals.totalAmount.toLocaleString()}`} />
+                          <InfoCard label="Total Paid" value={`₹${feeTotals.totalPaid.toLocaleString()}`} />
+                          <InfoCard label="Pending" value={`₹${feeTotals.totalPending.toLocaleString()}`} />
+                        </div>
+                      ) : (
+                        <p className="mt-3 rounded-xl border border-dashed border-slate-700 bg-slate-800/60 p-4 text-sm text-slate-400">
+                          No fee record yet -- this can happen if the student was added/imported before a Grade Fee Default was set for {selectedStudent.grade || 'this grade'} on the Fees page. Edit this student to add one, or set a Grade Fee Default and add fees from the Fees page's Add New Fee flow.
+                        </p>
+                      )}
+                    </div>
+                  )
+                })()}
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
                   {[
                     ['Name', selectedStudent.name],
                     ['Roll Number', selectedStudent.rollNumber],
+                    ['Caste Category', selectedStudent.casteCategory],
                     ['Date of Birth', selectedStudent.dateOfBirth],
                     ['Gender', selectedStudent.gender],
                     ['Blood Group', selectedStudent.bloodGroup],
@@ -814,7 +1688,12 @@ export default function Students() {
                     ['Status', selectedStudent.status],
                     ['Address', selectedStudent.address],
                     ['Health Record', selectedStudent.healthRecord],
+                    ['Fee Category', selectedStudent.feeCategory || selectedStudent.feesCategory],
+                    ['Hostel Enrolled', selectedStudent.hostelEnrolled ? 'Yes' : 'No'],
+                    ['Canteen Subscribed', selectedStudent.canteenSubscribed ? 'Yes' : 'No'],
+                    ['Staff Child Link', selectedStudent.staffMemberLink || selectedStudent.staffMemberId],
                     ['Bus Route', selectedStudent.busRoute],
+                    ['Bus Stop', selectedStudent.busStop],
                     ['Bus Number', selectedStudent.busNumber],
                   ].map(([label, value]) => <InfoCard key={label} label={label} value={value} />)}
                 </div>
@@ -971,6 +1850,10 @@ export default function Students() {
                       </div>
                       <div className="flex flex-wrap gap-2">
                         <Badge label={fee.status} type={badgeType(fee.status)} />
+                        <button type="button" onClick={() => openEditFeeAmount(fee)} className="flex h-9 items-center gap-2 rounded-xl border border-slate-600 px-3 text-sm font-semibold text-slate-200 hover:bg-slate-700">
+                          <Edit size={14} />
+                          Edit Amount
+                        </button>
                         {fee.totalPending > 0 && (
                           <button type="button" onClick={() => openPaymentModal(fee)} className="flex h-9 items-center gap-2 rounded-xl bg-blue-500 px-3 text-sm font-semibold text-white hover:bg-blue-600">
                             <Plus size={15} />
@@ -989,18 +1872,49 @@ export default function Students() {
                     <div>
                       <p className="mb-2 text-sm font-bold text-slate-200">Payment History</p>
                       {fee.payments.length ? (
-                        <DataTable columns={['Date', 'Time', 'Amount', 'Method', 'Reference', 'Received By']} minWidth="760px">
-                          {fee.payments.map((payment) => (
-                            <tr key={payment.id} className="border-t border-slate-700">
-                              <td className="py-3 pr-4 text-slate-300">{payment.paidDate}</td>
-                              <td className="py-3 pr-4 text-slate-300">{payment.paidTime}</td>
-                              <td className="py-3 pr-4 font-semibold text-slate-100">₹{payment.amount}</td>
-                              <td className="py-3 pr-4 text-slate-300">{payment.method}</td>
-                              <td className="py-3 pr-4 text-slate-400">{payment.reference || '-'}</td>
-                              <td className="py-3 pr-4 text-slate-300">{payment.receivedBy}</td>
-                            </tr>
-                          ))}
-                        </DataTable>
+                        <>
+                          <DataTable columns={['Select', 'Date', 'Time', 'Amount', 'Method', 'Reference', 'Received By', 'Receipt']} minWidth="900px">
+                            {fee.payments.map((payment) => (
+                              <tr key={payment.id} className="border-t border-slate-700">
+                                <td className="py-3 pr-4">
+                                  <input
+                                    type="checkbox"
+                                    checked={(selectedPaymentsByFee[fee.id] || []).includes(payment.id)}
+                                    onChange={() => togglePaymentSelection(fee.id, payment.id)}
+                                    className="h-5 w-5 accent-blue-500"
+                                  />
+                                </td>
+                                <td className="py-3 pr-4 text-slate-300">{payment.paidDate}</td>
+                                <td className="py-3 pr-4 text-slate-300">{formatTime12h(payment.paidTime)}</td>
+                                <td className="py-3 pr-4 font-semibold text-slate-100">₹{payment.amount}</td>
+                                <td className="py-3 pr-4 text-slate-300">{payment.method}</td>
+                                <td className="py-3 pr-4 text-slate-400">{payment.reference || '-'}</td>
+                                <td className="py-3 pr-4 text-slate-300">{payment.receivedBy}</td>
+                                <td className="py-3 pr-4">
+                                  <button type="button" onClick={() => printReceipt(fee, [payment])} className="flex h-9 items-center gap-2 rounded-xl border border-slate-600 px-3 text-sm font-semibold text-slate-200 hover:bg-slate-700">
+                                    <Printer size={14} /> Print
+                                  </button>
+                                </td>
+                              </tr>
+                            ))}
+                          </DataTable>
+                          {(selectedPaymentsByFee[fee.id] || []).length > 0 && (
+                            <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-500/25 bg-blue-500/10 p-3">
+                              <p className="text-sm font-semibold text-blue-100">
+                                {selectedPaymentsByFee[fee.id].length} payment{selectedPaymentsByFee[fee.id].length === 1 ? '' : 's'} selected -- combined total ₹{
+                                  fee.payments.filter((payment) => selectedPaymentsByFee[fee.id].includes(payment.id)).reduce((sum, payment) => sum + Number(payment.amount || 0), 0).toLocaleString()
+                                }
+                              </p>
+                              <button
+                                type="button"
+                                onClick={() => printReceipt(fee, fee.payments.filter((payment) => selectedPaymentsByFee[fee.id].includes(payment.id)))}
+                                className="flex h-10 items-center gap-2 rounded-xl bg-blue-500 px-4 text-sm font-semibold text-white hover:bg-blue-600"
+                              >
+                                <Printer size={15} /> Print Combined Receipt
+                              </button>
+                            </div>
+                          )}
+                        </>
                       ) : (
                         <p className="rounded-xl border border-dashed border-slate-700 bg-slate-800/60 p-4 text-sm text-slate-400">No payment entries added yet.</p>
                       )}
@@ -1035,6 +1949,9 @@ export default function Students() {
       <Modal isOpen={Boolean(selectedPaymentFee)} onClose={() => setPaymentFeeId(null)} title={selectedPaymentFee ? `Add Payment - ${selectedPaymentFee.type}` : 'Add Payment'} size="lg">
         {selectedPaymentFee && (
           <div className="space-y-4">
+            <p className="rounded-xl border border-blue-500/25 bg-blue-500/10 p-3 text-sm leading-6 text-blue-100">
+              This payment is timestamped automatically with the real date and time you click Save Payment -- it isn't editable, so the record always reflects when it was actually entered.
+            </p>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
               <InfoCard label="Total Fee" value={`₹${selectedPaymentFee.totalAmount}`} />
               <InfoCard label="Paid" value={`₹${selectedPaymentFee.totalPaid}`} />
@@ -1043,12 +1960,6 @@ export default function Students() {
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <Field label="Amount">
                 <input className={inputClass(true)} type="number" value={paymentDraft.amount} onChange={(event) => setPaymentDraft((current) => ({ ...current, amount: event.target.value }))} />
-              </Field>
-              <Field label="Paid Date">
-                <input className={inputClass(true)} type="date" value={paymentDraft.paidDate} onChange={(event) => setPaymentDraft((current) => ({ ...current, paidDate: event.target.value }))} />
-              </Field>
-              <Field label="Paid Time">
-                <input className={inputClass(true)} type="time" value={paymentDraft.paidTime} onChange={(event) => setPaymentDraft((current) => ({ ...current, paidTime: event.target.value }))} />
               </Field>
               <Field label="Payment Method">
                 <select className={inputClass(true)} value={paymentDraft.method} onChange={(event) => setPaymentDraft((current) => ({ ...current, method: event.target.value }))}>
@@ -1070,7 +1981,22 @@ export default function Students() {
         )}
       </Modal>
 
-      <Modal isOpen={addOpen} onClose={() => setAddOpen(false)} title="Add Student & Generate Credentials" size="xl">
+      <Modal isOpen={Boolean(editFeeId)} onClose={() => setEditFeeId(null)} title="Edit Fee Amount" size="sm">
+        <div className="space-y-4">
+          <p className="text-sm leading-6 text-slate-400">
+            Changes only this student's fee amount. The Grade Fee Default on the Fees page, and every other student, stay unaffected.
+          </p>
+          <Field label="Total Fee Amount (₹)">
+            <input className={inputClass(true)} type="number" min="0" value={editFeeAmountDraft} onChange={(event) => setEditFeeAmountDraft(event.target.value)} />
+          </Field>
+          <div className="flex justify-end gap-3 border-t border-slate-700 pt-4">
+            <button type="button" onClick={() => setEditFeeId(null)} className="h-11 rounded-xl border border-slate-600 px-4 text-sm font-semibold text-slate-300 hover:bg-slate-700">Cancel</button>
+            <button type="button" onClick={saveFeeAmountEdit} className="h-11 rounded-xl bg-blue-500 px-4 text-sm font-semibold text-white hover:bg-blue-600">Save Amount</button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal isOpen={addOpen} onClose={closeStudentEditor} title={editingStudentId ? 'Edit Student & Preserve Records' : 'Add Student & Generate Credentials'} size="xl">
         <div className="space-y-5">
           <PhotoField
             name={studentDraft.name}
@@ -1078,7 +2004,7 @@ export default function Students() {
             onChange={(value) => updateDraft('photoUrl', value)}
           />
           {[
-            ['Student Information', ['name', 'rollNumber', 'dateOfBirth', 'gender', 'bloodGroup', 'address', 'healthRecord', 'admissionDate', 'grade', 'section', 'feesCategory', 'busRoute']],
+            ['Student Information', ['name', 'rollNumber', 'casteCategory', 'dateOfBirth', 'gender', 'bloodGroup', 'address', 'healthRecord', 'admissionDate', 'grade', 'section', 'feeCategory', 'staffMemberId', 'busRoute', 'busStop', 'hostelEnrolled', 'hostelFeeAmount', 'canteenSubscribed', 'tuitionFeeAmount']],
             ['Father Information', ['fatherName', 'fatherOccupation', 'fatherContact', 'fatherEmail']],
             ['Mother Information', ['motherName', 'motherOccupation', 'motherContact', 'motherEmail']],
             ['Guardian Optional', ['guardianName', 'guardianRelation', 'guardianContact', 'guardianEmail']],
@@ -1086,25 +2012,185 @@ export default function Students() {
             <section key={sectionTitle}>
               <h3 className="mb-3 text-sm font-bold uppercase tracking-wide text-slate-400">{sectionTitle}</h3>
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                {keys.map((key) => (
-                  <Field key={key} label={key.replace(/([A-Z])/g, ' $1')}>
+                {keys.map((key) => {
+                  if (key === 'hostelEnrolled' && !schoolSettings.hostelEnabled) return null
+                  if (key === 'hostelFeeAmount' && (!schoolSettings.hostelEnabled || !studentDraft.hostelEnrolled)) return null
+                  if (key === 'tuitionFeeAmount' && editingStudentId) return null
+                  if (key === 'staffMemberId' && (studentDraft.feeCategory || studentDraft.feesCategory) !== 'Staff Child') return null
+
+                  return (
+                  <Field
+                    key={key}
+                    label={
+                      {
+                        casteCategory: 'Caste Category',
+                        feeCategory: 'Fee Category',
+                        feesCategory: 'Fee Category',
+                        staffMemberId: 'Staff Child Link',
+                        busRoute: 'Bus Route',
+                        busStop: 'Bus Stop',
+                        hostelEnrolled: 'Hostel Enrolled',
+                        canteenSubscribed: 'Canteen Subscribed',
+                        tuitionFeeAmount: 'Tuition Fee (₹) — from Grade Fee Defaults, editable',
+                        hostelFeeAmount: 'Hostel Fee (₹) — from Fee Defaults, editable',
+                      }[key] || key.replace(/([A-Z])/g, ' $1')
+                    }
+                  >
                     {key === 'address' || key === 'healthRecord' ? (
                       <textarea className={textareaClass} value={studentDraft[key] || ''} onChange={(event) => updateDraft(key, event.target.value)} />
-                    ) : ['grade'].includes(key) ? (
-                      <select className={inputClass(true)} value={studentDraft[key]} onChange={(event) => updateDraft(key, event.target.value)}>{grades.map((option) => <option key={option}>{option}</option>)}</select>
-                    ) : ['section'].includes(key) ? (
-                      <select className={inputClass(true)} value={studentDraft[key]} onChange={(event) => updateDraft(key, event.target.value)}>{sections.map((option) => <option key={option}>{option}</option>)}</select>
+                    ) : key === 'grade' ? (
+                      <div className="space-y-2">
+                        <select
+                          className={inputClass(true)}
+                          value={gradeSelectionMode === 'custom' ? addNewClassValue : studentDraft.grade}
+                          onChange={(event) => {
+                            const value = event.target.value
+                            if (value === addNewClassValue) {
+                              setGradeSelectionMode('custom')
+                              setCustomGradeValue('')
+                              updateDraft('grade', '')
+                              updateDraft('section', '')
+                              setSectionSelectionMode('existing')
+                              setCustomSectionValue('')
+                              return
+                            }
+
+                            setGradeSelectionMode('existing')
+                            setCustomGradeValue('')
+                            updateDraft('grade', value)
+                            updateDraft('section', '')
+                            setSectionSelectionMode('existing')
+                            setCustomSectionValue('')
+                          }}
+                        >
+                          <option value="" disabled>{availableGrades.length ? 'Select or add a class' : 'No active classes found'}</option>
+                          {availableGrades.map((option) => <option key={option} value={option}>{option}</option>)}
+                          <option value={addNewClassValue}>Add New Class</option>
+                        </select>
+                        {gradeSelectionMode === 'custom' && (
+                          <input
+                            className={inputClass(true)}
+                            value={customGradeValue}
+                            onChange={(event) => setCustomGradeValue(event.target.value)}
+                            placeholder="Type a new class / grade"
+                          />
+                        )}
+                      </div>
+                    ) : key === 'section' ? (
+                      <div className="space-y-2">
+                        <select
+                          className={inputClass(true)}
+                          value={sectionSelectionMode === 'custom' ? addNewSectionValue : studentDraft.section}
+                          onChange={(event) => {
+                            const value = event.target.value
+                            if (value === addNewSectionValue) {
+                              setSectionSelectionMode('custom')
+                              setCustomSectionValue('')
+                              updateDraft('section', '')
+                              return
+                            }
+
+                            setSectionSelectionMode('existing')
+                            setCustomSectionValue('')
+                            updateDraft('section', value)
+                          }}
+                        >
+                          <option value="" disabled>{availableDraftSections.length ? 'Select or add a section' : 'No sections found yet'}</option>
+                          {availableDraftSections.map((option) => <option key={option} value={option}>{option}</option>)}
+                          <option value={addNewSectionValue}>Add New Section</option>
+                        </select>
+                        {sectionSelectionMode === 'custom' && (
+                          <input
+                            className={inputClass(true)}
+                            value={customSectionValue}
+                            onChange={(event) => setCustomSectionValue(event.target.value.toUpperCase())}
+                            placeholder="Type a new section"
+                          />
+                        )}
+                      </div>
                     ) : key === 'gender' ? (
                       <select className={inputClass(true)} value={studentDraft[key]} onChange={(event) => updateDraft(key, event.target.value)}><option>Male</option><option>Female</option><option>Other</option></select>
                     ) : key === 'bloodGroup' ? (
                       <select className={inputClass(true)} value={studentDraft[key]} onChange={(event) => updateDraft(key, event.target.value)}>{bloodGroups.map((option) => <option key={option}>{option}</option>)}</select>
-                    ) : key === 'feesCategory' ? (
-                      <select className={inputClass(true)} value={studentDraft[key]} onChange={(event) => updateDraft(key, event.target.value)}><option>Regular</option><option>Scholarship</option><option>Staff Ward</option></select>
+                    ) : key === 'casteCategory' ? (
+                      <select className={inputClass(true)} value={studentDraft[key]} onChange={(event) => updateDraft(key, event.target.value)}>{casteCategories.map((option) => <option key={option}>{option}</option>)}</select>
+                    ) : key === 'feeCategory' || key === 'feesCategory' ? (
+                      <select className={inputClass(true)} value={studentDraft.feeCategory || studentDraft.feesCategory} onChange={(event) => updateDraft('feeCategory', event.target.value)}>
+                        {feeCategoryChoices.map((option) => <option key={option}>{option}</option>)}
+                      </select>
+                    ) : key === 'hostelEnrolled' ? (
+                      <select className={inputClass(true)} value={String(Boolean(studentDraft.hostelEnrolled))} onChange={(event) => updateDraft('hostelEnrolled', event.target.value === 'true')}>
+                        <option value="false">No</option>
+                        <option value="true">Yes</option>
+                      </select>
+                    ) : key === 'canteenSubscribed' ? (
+                      <select className={inputClass(true)} value={String(Boolean(studentDraft.canteenSubscribed))} onChange={(event) => updateDraft('canteenSubscribed', event.target.value === 'true')}>
+                        <option value="false">No</option>
+                        <option value="true">Yes</option>
+                      </select>
+                    ) : key === 'busRoute' ? (
+                      <div className="space-y-2">
+                        <select
+                          className={inputClass(true)}
+                          value={studentDraft.transportRouteId || studentDraft.busRoute || 'Not using school bus'}
+                          onChange={(event) => updateDraft('transportRouteId', event.target.value)}
+                        >
+                          <option value="">Not using school bus</option>
+                          <option value="Not using school bus">Not using school bus</option>
+                          {transportRoutes.map((route) => (
+                            <option key={route.id} value={route.id}>{routeDisplayName(route)}</option>
+                          ))}
+                        </select>
+                        <input className={inputClass(true)} value={studentDraft.busRoute} onChange={(event) => updateDraft('busRoute', event.target.value)} placeholder="Route label shown in profile" />
+                      </div>
+                    ) : key === 'busStop' ? (
+                      <div className="space-y-2">
+                        <select
+                          className={inputClass(true)}
+                          value={String(studentDraft.transportStopIndex || '')}
+                          onChange={(event) => updateDraft('transportStopIndex', event.target.value)}
+                          disabled={!studentDraft.transportRouteId || studentDraft.transportRouteId === 'Not using school bus'}
+                        >
+                          <option value="">Select bus stop</option>
+                          {routeStopsForRoute(transportRoutes.find((route) => route.id === studentDraft.transportRouteId)).map((stop, index) => (
+                            <option key={`${stop.id}-${index}`} value={stop.id}>{stop.label}{stop.distance ? ` • ${stop.distance}` : ''}{stop.fee ? ` • ₹${stop.fee}` : ''}</option>
+                          ))}
+                        </select>
+                        <input className={inputClass(true)} value={studentDraft.busStop} onChange={(event) => updateDraft('busStop', event.target.value)} placeholder="Bus stop label" />
+                      </div>
+                    ) : key === 'tuitionFeeAmount' || key === 'hostelFeeAmount' ? (
+                      <input className={inputClass(true)} type="number" min="0" value={studentDraft[key] || ''} onChange={(event) => updateDraft(key, event.target.value)} placeholder="0" />
+                    ) : key === 'staffMemberId' ? (
+                      <div className="space-y-2">
+                        <input
+                          className={inputClass(true)}
+                          value={staffSearch}
+                          onChange={(event) => setStaffSearch(event.target.value)}
+                          placeholder="Search teacher name or employee ID"
+                          disabled={(studentDraft.feeCategory || studentDraft.feesCategory) !== 'Staff Child'}
+                        />
+                        <select
+                          className={inputClass(true)}
+                          value={studentDraft.staffMemberLink || studentDraft.staffMemberId}
+                          onChange={(event) => updateDraft('staffMemberLink', event.target.value)}
+                          disabled={(studentDraft.feeCategory || studentDraft.feesCategory) !== 'Staff Child'}
+                        >
+                          <option value="">Select teacher</option>
+                          {teachers
+                            .filter((teacher) => `${teacher.name} ${teacher.employeeId}`.toLowerCase().includes(staffSearch.trim().toLowerCase()))
+                            .map((teacher) => (
+                              <option key={teacher.employeeId || teacher.id} value={teacher.employeeId || teacher.id}>
+                                {teacher.name} ({teacher.employeeId || teacher.id})
+                              </option>
+                            ))}
+                        </select>
+                      </div>
                     ) : (
                       <input className={inputClass(true)} type={key.includes('Date') ? 'date' : 'text'} value={studentDraft[key] || ''} onChange={(event) => updateDraft(key, event.target.value)} />
                     )}
                   </Field>
-                ))}
+                  )
+                })}
               </div>
             </section>
           ))}
@@ -1121,38 +2207,84 @@ export default function Students() {
           </section>
         </div>
         <div className="mt-6 flex justify-end gap-3 border-t border-slate-700 pt-4">
-          <button type="button" onClick={() => setAddOpen(false)} className="h-11 rounded-xl border border-slate-600 px-4 text-sm font-semibold text-slate-300 hover:bg-slate-700">Cancel</button>
-          <button type="button" onClick={saveStudent} className="h-11 rounded-xl bg-blue-500 px-4 text-sm font-semibold text-white hover:bg-blue-600">Add Student & Generate Credentials</button>
+          <button type="button" onClick={closeStudentEditor} className="h-11 rounded-xl border border-slate-600 px-4 text-sm font-semibold text-slate-300 hover:bg-slate-700">Cancel</button>
+          <button type="button" onClick={saveStudent} disabled={savingStudent} className="h-11 rounded-xl bg-blue-500 px-4 text-sm font-semibold text-white hover:bg-blue-600 disabled:cursor-not-allowed disabled:opacity-70">
+            {savingStudent ? 'Saving...' : editingStudentId ? 'Update Student' : 'Add Student & Generate Credentials'}
+          </button>
         </div>
       </Modal>
 
-      <Modal isOpen={csvOpen} onClose={() => setCsvOpen(false)} title="Bulk CSV Import" size="lg">
+      <Modal isOpen={importOpen} onClose={closeImport} title="Import Student Records" size="xl">
         <div className="space-y-4">
-          <p className="text-sm leading-6 text-slate-400">Download the CSV template, fill in student and parent details, add optional photoUrl/photo file reference, and upload. This simulation previews the first five rows before import.</p>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => showToast('CSV template download simulated', 'info')} className="flex h-10 items-center gap-2 rounded-xl border border-slate-600 px-4 text-sm font-semibold text-slate-200 hover:bg-slate-700">
-              <Download size={16} />
-              Download Template
-            </button>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm leading-6 text-slate-400">Upload a spreadsheet file or paste a public Google Sheets link. Import will not write to Firestore until Confirm & Import is clicked.</p>
             <label className="flex h-10 cursor-pointer items-center gap-2 rounded-xl bg-blue-500 px-4 text-sm font-semibold text-white hover:bg-blue-600">
               <Upload size={16} />
-              Upload CSV
-              <input type="file" accept=".csv" className="hidden" />
+              Upload Spreadsheet
+              <input type="file" accept=".csv,.tsv,.xls,.xlsx,.xlsm,.ods,.numbers,text/csv,text/tab-separated-values,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.oasis.opendocument.spreadsheet" className="hidden" onChange={handleImportFileSelect} />
             </label>
           </div>
-          <DataTable columns={['Roll No', 'Name', 'Grade', 'Section', 'Father', 'Contact']} minWidth="720px">
-            {initialStudents.slice(0, 5).map((student) => (
-              <tr key={student.id} className="border-t border-slate-700">
-                <td className="py-3">{student.rollNumber}</td>
-                <td>{student.name}</td>
-                <td>{student.grade}</td>
-                <td>{student.section}</td>
-                <td>{student.father.name}</td>
-                <td>{student.father.contact}</td>
-              </tr>
-            ))}
-          </DataTable>
-          <button type="button" onClick={importCsv} className="h-10 rounded-xl bg-blue-500 px-4 text-sm font-semibold text-white hover:bg-blue-600">Import Students</button>
+          <div className="grid grid-cols-1 gap-3 rounded-2xl border border-slate-700 bg-slate-900/50 p-4 md:grid-cols-[1fr_auto] md:items-end">
+            <Field label="Google Sheets Link">
+              <input
+                className={inputClass(true)}
+                value={sheetLink}
+                onChange={(event) => setSheetLink(event.target.value)}
+                placeholder="Paste public Google Sheets link"
+              />
+            </Field>
+            <button type="button" onClick={loadGoogleSheetForImport} className="h-11 rounded-xl bg-violet-500 px-4 text-sm font-semibold text-white hover:bg-violet-600">
+              Load Sheet
+            </button>
+          </div>
+          {importFileName && <p className="text-xs font-semibold text-slate-500">Loaded: {importFileName}</p>}
+          {mappingLoading ? (
+            <div className="rounded-2xl border border-blue-500/25 bg-blue-500/10 p-4 text-sm text-blue-100">Reading spreadsheet and preparing Gemini column mapping...</div>
+          ) : importHeaders.length ? (
+            <ColumnMappingPreview
+              importType="students"
+              headers={importHeaders}
+              mappings={importMappings}
+              mergeGroups={importMergeGroups}
+              recordCount={importRows.length}
+              mappingSource={importSource}
+              fieldCoverage={importValidation.fieldCoverage}
+              rowIssues={importValidation.rowIssues}
+              onChangeMapping={changeImportMapping}
+              onSkipUnmapped={() => showToast('Unmapped columns will be skipped during import.', 'info')}
+              onCancel={closeImport}
+              onConfirm={confirmImport}
+              importing={importing}
+              importProgress={importProgress}
+              importSummary={importSummary}
+            />
+          ) : (
+            <EmptyState icon={FileText} title="No spreadsheet selected" subtitle="Choose a student Excel/CSV file or load a Google Sheet to preview column mapping." />
+          )}
+        </div>
+      </Modal>
+
+      <Modal isOpen={deleteAllOpen} onClose={() => { if (!deletingAll) setDeleteAllOpen(false) }} title="Delete All Students" size="sm">
+        <div className="space-y-4">
+          <p className="text-sm leading-6 text-slate-300">
+            This will <span className="font-bold text-red-300">permanently delete all {students.length} student records</span> for
+            this school, including their login credentials and parent login credentials. This action cannot be undone -- the only
+            way to bring the data back is to re-upload it (manually or via Bulk Import Spreadsheet).
+          </p>
+          <p className="text-sm font-semibold text-slate-200">Are you sure you want to continue?</p>
+          {deletingAll && (
+            <div className="flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">
+              <RefreshCw size={14} className="animate-spin" />
+              Deleting {deleteAllProgress.done} of {deleteAllProgress.total} student records, please wait...
+            </div>
+          )}
+          <div className="flex justify-end gap-3 border-t border-slate-700 pt-4">
+            <button type="button" onClick={() => setDeleteAllOpen(false)} disabled={deletingAll} className="h-10 rounded-xl border border-slate-600 px-4 text-sm font-semibold text-slate-300 hover:bg-slate-700 disabled:opacity-50">Cancel</button>
+            <button type="button" onClick={confirmDeleteAllStudents} disabled={deletingAll} className="flex h-10 items-center gap-2 rounded-xl bg-red-500 px-4 text-sm font-semibold text-white hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-60">
+              {deletingAll && <RefreshCw size={14} className="animate-spin" />}
+              {deletingAll ? 'Deleting...' : `Yes, Delete All ${students.length} Students`}
+            </button>
+          </div>
         </div>
       </Modal>
 
@@ -1213,6 +2345,68 @@ export default function Students() {
           )}
         </div>
       </Modal>
+
+      {receiptData && (() => {
+        const receiptTotal = receiptData.payments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0)
+        return (
+          <div id="receipt-print-root" className="fixed -left-[9999px] top-0 w-[720px] bg-white p-10 text-slate-900">
+            <div className="flex items-center justify-between border-b-2 border-slate-900 pb-4">
+              <div>
+                <p className="text-2xl font-bold">{school?.name || 'School'}</p>
+                <p className="text-sm text-slate-600">{school?.location}</p>
+              </div>
+              <div className="text-right">
+                <p className="text-lg font-bold">Fee Receipt</p>
+                <p className="text-sm text-slate-600">{receiptData.payments.length > 1 ? `${receiptData.payments.length} payments combined` : (receiptData.payments[0]?.reference || '-')}</p>
+              </div>
+            </div>
+            <div className="mt-6 grid grid-cols-2 gap-4 text-sm">
+              <p><span className="font-semibold">Student:</span> {receiptData.student}</p>
+              <p><span className="font-semibold">Roll Number:</span> {receiptData.rollNumber}</p>
+              <p><span className="font-semibold">Class:</span> {receiptData.className}</p>
+              <p><span className="font-semibold">Academic Year:</span> {receiptData.fee.academicYear}</p>
+              <p><span className="font-semibold">Fee Type:</span> {receiptData.fee.type}</p>
+            </div>
+
+            <table className="mt-6 w-full text-sm">
+              <thead>
+                <tr className="border-b-2 border-slate-300 text-left">
+                  <th className="py-1 pr-3 font-semibold">Date</th>
+                  <th className="py-1 pr-3 font-semibold">Time</th>
+                  <th className="py-1 pr-3 font-semibold">Method</th>
+                  <th className="py-1 pr-3 font-semibold">Reference</th>
+                  <th className="py-1 text-right font-semibold">Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                {receiptData.payments.map((payment) => (
+                  <tr key={payment.id} className="border-b border-slate-200">
+                    <td className="py-1.5 pr-3">{payment.paidDate}</td>
+                    <td className="py-1.5 pr-3">{formatTime12h(payment.paidTime)}</td>
+                    <td className="py-1.5 pr-3">{payment.method}</td>
+                    <td className="py-1.5 pr-3">{payment.reference || '-'}</td>
+                    <td className="py-1.5 text-right">₹{payment.amount}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            <div className="mt-6 rounded-xl border border-slate-300 p-4">
+              <div className="flex items-center justify-between text-sm"><span>Total Fee Amount</span><span>₹{receiptData.fee.totalAmount}</span></div>
+              <div className="mt-2 flex items-center justify-between text-lg font-bold"><span>Amount Paid (this receipt)</span><span>₹{receiptTotal.toLocaleString()}</span></div>
+              <div className="mt-2 flex items-center justify-between text-sm text-slate-600"><span>Remaining Balance (after all payments)</span><span>₹{receiptData.fee.totalPending}</span></div>
+            </div>
+            {receiptData.payments.some((payment) => payment.notes) && (
+              <div className="mt-4 text-sm text-slate-600">
+                {receiptData.payments.filter((payment) => payment.notes).map((payment) => (
+                  <p key={payment.id}>Note ({payment.paidDate}): {payment.notes}</p>
+                ))}
+              </div>
+            )}
+            <p className="mt-10 text-xs text-slate-500">Received by: {receiptData.payments[0]?.receivedBy || 'Accounts Desk'}</p>
+          </div>
+        )
+      })()}
     </div>
   )
 }

@@ -1,16 +1,30 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
+import {
+  collection,
+  deleteDoc,
+  doc,
+  onSnapshot,
+  orderBy,
+  query,
+  serverTimestamp,
+  writeBatch,
+} from 'firebase/firestore'
 import {
   BookMarked,
   Building2,
   Edit,
   Eye,
+  Copy,
   Image,
+  KeyRound,
   Plus,
+  ExternalLink,
   Trash2,
   Upload,
   X,
 } from 'lucide-react'
+import SchoolLogo from '../../components/ui/SchoolLogo'
 import Badge from '../../components/ui/Badge'
 import DataTable from '../../components/ui/DataTable'
 import EmptyState from '../../components/ui/EmptyState'
@@ -18,16 +32,23 @@ import Modal from '../../components/ui/Modal'
 import PageHeader from '../../components/ui/PageHeader'
 import SearchBar from '../../components/ui/SearchBar'
 import StatCard from '../../components/ui/StatCard'
+import {
+  createSchoolManagementCredentials,
+  createSchoolDocumentId,
+  DEFAULT_COLLECTION_RATE_PER_STUDENT,
+  DEFAULT_MANAGEMENT_DASHBOARD_URL,
+  schoolsSeed,
+  seedMissingSchools as seedMissingSchoolDocuments,
+} from '../../data/schoolsRepository'
+import { firebaseDb } from '../../lib/firebase'
 import { inputClass } from '../../utils/uiClasses'
 
-const schoolsData = [
-  { id: 1, name: 'Sri Vidya School', owner: 'Ramesh Kumar', contact: '+91 98765 43210', location: 'Hyderabad', state: 'Telangana', students: 820, syllabus: 'CBSE', gradeFrom: 'LKG', gradeTo: '10', sections: 3, status: 'Active', publication: 'NCERT', language: 'Telugu', subscription: '₹82,000/yr', joined: '12 May 2025', customSubjects: ['Computer Science', 'Moral Science'], logoPreview: '' },
-  { id: 2, name: 'Saraswathi High School', owner: 'Priya Sharma', contact: '+91 91234 56789', location: 'Vijayawada', state: 'Andhra Pradesh', students: 650, syllabus: 'State Board', gradeFrom: '1', gradeTo: '10', sections: 2, status: 'Active', publication: 'Telugu Academy', language: 'Telugu', subscription: '₹65,000/yr', joined: '08 Jan 2025', customSubjects: ['French'], logoPreview: '' },
-  { id: 3, name: 'Little Flowers Academy', owner: 'James Thomas', contact: '+91 99887 76655', location: 'Bengaluru', state: 'Karnataka', students: 430, syllabus: 'ICSE', gradeFrom: 'Preschool', gradeTo: '8', sections: 2, status: 'Pending', publication: 'Oxford', language: 'Kannada', subscription: '₹43,000/yr', joined: '01 Jun 2026', customSubjects: [], logoPreview: '' },
-  { id: 4, name: 'New Era Academy', owner: 'Sunita Reddy', contact: '+91 88776 65544', location: 'Chennai', state: 'Tamil Nadu', students: 570, syllabus: 'CBSE', gradeFrom: '6', gradeTo: '10', sections: 4, status: 'Active', publication: 'NCERT', language: 'Tamil', subscription: '₹57,000/yr', joined: '22 Apr 2025', customSubjects: ['Computer Science'], logoPreview: '' },
-  { id: 5, name: 'Bright Future School', owner: 'Anil Mehta', contact: '+91 77665 54433', location: 'Mumbai', state: 'Maharashtra', students: 390, syllabus: 'CBSE', gradeFrom: '1', gradeTo: '7', sections: 2, status: 'Inactive', publication: 'NCERT', language: 'Marathi', subscription: '₹39,000/yr', joined: '15 Mar 2025', customSubjects: ['Art & Craft'], logoPreview: '' },
-  { id: 6, name: 'Gurukul Public School', owner: 'Deepak Nair', contact: '+91 70011 22334', location: 'Kochi', state: 'Kerala', students: 710, syllabus: 'CBSE', gradeFrom: 'UKG', gradeTo: '10', sections: 3, status: 'Active', publication: 'NCERT', language: 'Malayalam', subscription: '₹71,000/yr', joined: '03 Sep 2024', customSubjects: ['Yoga', 'Computer Science'], logoPreview: '' },
-]
+const SCHOOLS_COLLECTION = 'schools'
+
+const schoolsData = schoolsSeed.map((school) => ({
+  ...school,
+  ...createSchoolManagementCredentials(school, schoolsSeed),
+}))
 
 const indianStates = [
   'Andhra Pradesh',
@@ -52,24 +73,30 @@ const publicationOptions = [
   { id: 'pub-cbse-g10-tamil', name: 'CBSE Grade 10 Tamil Nadu Set', className: '10', syllabus: 'CBSE', state: 'Tamil Nadu', language: 'Tamil', publisher: 'NCERT + Tamil Language Board' },
 ]
 
+const defaultManagementLogins = [
+  { id: 'admin', loginId: 'ADMIN' },
+  { id: 'admin-2', loginId: 'ADMIN2' },
+  { id: 'admin-3', loginId: 'ADMIN3' },
+]
+
 const schoolPublicationSeed = {
   1: {
-    LKG: 'Kindergarten Publication 3',
-    6: 'NCERT Grade 7 Telangana Set',
-    7: 'NCERT Grade 7 Telangana Set',
-    10: 'NCERT Grade 7 Telangana Set',
+    LKG: ['Kindergarten Publication 3', 'Kindergarten Publication 1'],
+    6: ['NCERT Grade 7 Telangana Set'],
+    7: ['NCERT Grade 7 Telangana Set'],
+    10: ['NCERT Grade 7 Telangana Set'],
   },
   2: {
-    LKG: 'Kindergarten Publication 3',
-    1: 'Kindergarten Publication 3',
-    6: 'Telugu Academy State Board',
+    LKG: ['Kindergarten Publication 3', 'Kindergarten Publication 1'],
+    1: ['Kindergarten Publication 3'],
+    6: ['Telugu Academy State Board', 'NCERT Grade 7 Telangana Set'],
   },
   3: {
-    5: 'Oxford ICSE Grade 5 Karnataka',
+    5: ['Oxford ICSE Grade 5 Karnataka'],
   },
   6: {
-    6: 'CBSE Grade 6 Kerala Set',
-    10: 'CBSE Grade 6 Kerala Set',
+    6: ['CBSE Grade 6 Kerala Set'],
+    10: ['CBSE Grade 6 Kerala Set'],
   },
 }
 
@@ -78,8 +105,10 @@ const emptySchool = {
   owner: '',
   contact: '',
   location: '',
+  pincode: '',
   state: 'Telangana',
   students: 0,
+  collectionRatePerStudent: DEFAULT_COLLECTION_RATE_PER_STUDENT,
   syllabus: 'CBSE',
   gradeFrom: 'LKG',
   gradeTo: '10',
@@ -90,8 +119,16 @@ const emptySchool = {
   subscription: '₹10,000/yr',
   joined: '08 Jun 2026',
   customSubjects: [],
+  classSections: {},
   classPublications: {},
   logoPreview: '',
+  managementLoginId: '',
+  managementLoginIdNormalized: '',
+  managementInitialPassword: '',
+  managementPassword: '',
+  managementAccounts: [],
+  managementPasswordUpdatedAt: null,
+  managementDashboardUrl: DEFAULT_MANAGEMENT_DASHBOARD_URL,
 }
 
 function classIndex(grade) {
@@ -107,7 +144,49 @@ function getClassesForSchool(school) {
 }
 
 function getClassPublications(school) {
-  return school.classPublications || schoolPublicationSeed[school.id] || {}
+  const classPublications = school.classPublications || schoolPublicationSeed[school.legacyId] || schoolPublicationSeed[school.id] || {}
+  return getClassesForSchool(school).reduce((accumulator, className) => {
+    const value = classPublications[className]
+    if (Array.isArray(value)) {
+      accumulator[className] = value.map((entry) => String(entry || '').trim()).filter(Boolean)
+    } else if (value && typeof value === 'object') {
+      const label = String(value.name || value.title || value.label || '').trim()
+      accumulator[className] = label ? [label] : []
+    } else if (value) {
+      accumulator[className] = [String(value).trim()].filter(Boolean)
+    } else {
+      accumulator[className] = []
+    }
+    return accumulator
+  }, {})
+}
+
+function getClassSections(school) {
+  const fallbackCount = Number(school.sections || 1) || 1
+  const classSections = school.classSections || {}
+  return getClassesForSchool(school).reduce((accumulator, className) => {
+    const count = Number(classSections[className] ?? fallbackCount)
+    accumulator[className] = Number.isFinite(count) && count > 0 ? count : fallbackCount
+    return accumulator
+  }, {})
+}
+
+function countPublicationLinks(classPublications) {
+  return Object.values(classPublications || {}).reduce((sum, value) => sum + (Array.isArray(value) ? value.length : value ? 1 : 0), 0)
+}
+
+function updateClassPublicationsMap(currentMap, className, publicationList) {
+  return {
+    ...(currentMap || {}),
+    [className]: publicationList.map((entry) => String(entry || '').trim()).filter(Boolean),
+  }
+}
+
+function updateClassSectionsMap(currentMap, className, count) {
+  return {
+    ...(currentMap || {}),
+    [className]: Number(count) > 0 ? Number(count) : 1,
+  }
 }
 
 function matchingPublicationOptions(school, className) {
@@ -137,9 +216,119 @@ function Field({ label, children }) {
   )
 }
 
+function readImageAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(reader.result)
+    reader.onerror = () => reject(new Error('Unable to read selected logo image.'))
+    reader.readAsDataURL(file)
+  })
+}
+
+function normalizeCollectionRate(school = {}) {
+  const rate = Number(school.collectionRatePerStudent ?? school.revenue?.collectionRatePerStudent ?? DEFAULT_COLLECTION_RATE_PER_STUDENT)
+  return Number.isFinite(rate) ? rate : DEFAULT_COLLECTION_RATE_PER_STUDENT
+}
+
+function normalizeSchoolDocument(documentSnapshot) {
+  const data = documentSnapshot.data()
+  const managementCredentials = createSchoolManagementCredentials(data, [])
+  const schoolLike = {
+    ...data,
+    gradeFrom: data.gradeFrom || 'LKG',
+    gradeTo: data.gradeTo || '10',
+    sections: Number(data.sections || 1),
+    legacyId: data.legacyId,
+  }
+
+  return {
+    ...emptySchool,
+    ...data,
+    ...managementCredentials,
+    id: documentSnapshot.id,
+    pincode: String(data.pincode || ''),
+    students: Number(data.students || 0),
+    collectionRatePerStudent: normalizeCollectionRate(data),
+    sections: Number(data.sections || 0),
+    customSubjects: Array.isArray(data.customSubjects) ? data.customSubjects : [],
+    classSections: getClassSections({
+      ...schoolLike,
+      classSections: data.classSections || {},
+    }),
+    classPublications: getClassPublications({
+      ...schoolLike,
+      classPublications: data.classPublications || {},
+    }),
+    logoPreview: data.logoPreview || '',
+  }
+}
+
+function buildSchoolPayload(school, extra = {}) {
+  const schoolLike = {
+    ...school,
+    gradeFrom: school.gradeFrom || 'LKG',
+    gradeTo: school.gradeTo || '10',
+    sections: Number(school.sections || 1),
+  }
+
+  return {
+    name: school.name.trim(),
+    owner: school.owner.trim(),
+    contact: school.contact.trim(),
+    location: school.location.trim(),
+    pincode: String(school.pincode || '').trim(),
+    state: school.state,
+    students: Number(school.students || 0),
+    collectionRatePerStudent: normalizeCollectionRate(school),
+    syllabus: school.syllabus,
+    gradeFrom: school.gradeFrom,
+    gradeTo: school.gradeTo,
+    sections: Number(school.sections || 1),
+    status: school.status,
+    publication: school.publication || '',
+    language: school.language,
+    subscription: school.subscription || '',
+    joined: school.joined || new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
+    customSubjects: school.customSubjects || [],
+    classSections: getClassSections({
+      ...schoolLike,
+      classSections: school.classSections || {},
+    }),
+    classPublications: getClassPublications({
+      ...schoolLike,
+      classPublications: school.classPublications || {},
+    }),
+    logoPreview: school.logoPreview || '',
+    managementLoginId: school.managementLoginId || '',
+    managementLoginIdNormalized: school.managementLoginIdNormalized || '',
+    managementInitialPassword: school.managementInitialPassword || '',
+    managementPassword: school.managementPassword || school.managementInitialPassword || '',
+    managementAccounts: school.managementAccounts || [],
+    managementPasswordUpdatedAt: school.managementPasswordUpdatedAt || null,
+    managementDashboardUrl: school.managementDashboardUrl || DEFAULT_MANAGEMENT_DASHBOARD_URL,
+    updatedAt: serverTimestamp(),
+    ...extra,
+  }
+}
+
+function firebaseErrorMessage(error) {
+  if (error?.code === 'permission-denied') {
+    return 'Firebase denied this school database action. Check Firestore rules for authenticated admin access.'
+  }
+
+  if (error?.code === 'unavailable') {
+    return 'Firebase is currently unavailable. Try again after the connection is restored.'
+  }
+
+  return error?.message || 'School database action failed.'
+}
+
 export default function Schools() {
   const { showToast } = useOutletContext()
-  const [schools, setSchools] = useState(schoolsData)
+  const [schools, setSchools] = useState([])
+  const [schoolsLoading, setSchoolsLoading] = useState(true)
+  const [databaseReady, setDatabaseReady] = useState(false)
+  const [databaseError, setDatabaseError] = useState('')
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('All')
   const [syllabusFilter, setSyllabusFilter] = useState('All')
@@ -151,10 +340,56 @@ export default function Schools() {
   const [form, setForm] = useState(emptySchool)
   const [subjectInput, setSubjectInput] = useState('')
   const [notice, setNotice] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+
+  useEffect(() => {
+    let unsubscribe = () => {}
+    let cancelled = false
+
+    const connectSchools = async () => {
+      const schoolsRef = collection(firebaseDb, SCHOOLS_COLLECTION)
+
+      try {
+        await seedMissingSchoolDocuments()
+
+        unsubscribe = onSnapshot(
+          query(schoolsRef, orderBy('name')),
+          (snapshot) => {
+            if (cancelled) return
+            setSchools(snapshot.docs.map(normalizeSchoolDocument))
+            setSchoolsLoading(false)
+            setDatabaseReady(true)
+            setDatabaseError('')
+          },
+          (error) => {
+            if (cancelled) return
+            setSchools(schoolsData)
+            setSchoolsLoading(false)
+            setDatabaseReady(false)
+            setDatabaseError(firebaseErrorMessage(error))
+          },
+        )
+      } catch (error) {
+        if (cancelled) return
+        setSchools(schoolsData)
+        setSchoolsLoading(false)
+        setDatabaseReady(false)
+        setDatabaseError(firebaseErrorMessage(error))
+      }
+    }
+
+    connectSchools()
+
+    return () => {
+      cancelled = true
+      unsubscribe()
+    }
+  }, [])
 
   const filteredSchools = useMemo(() => {
     return schools.filter((school) => {
-      const query = `${school.name} ${school.owner} ${school.location}`.toLowerCase()
+      const query = `${school.name} ${school.owner} ${school.location} ${school.pincode}`.toLowerCase()
       const matchesSearch = query.includes(search.trim().toLowerCase())
       const matchesStatus = statusFilter === 'All' || school.status === statusFilter
       const matchesSyllabus = syllabusFilter === 'All' || school.syllabus === syllabusFilter
@@ -164,7 +399,11 @@ export default function Schools() {
   }, [schools, search, statusFilter, syllabusFilter, stateFilter])
 
   const openAddModal = () => {
-    setForm({ ...emptySchool, classPublications: {} })
+    setForm({
+      ...emptySchool,
+      classSections: getClassSections(emptySchool),
+      classPublications: getClassPublications(emptySchool),
+    })
     setEditingSchool(null)
     setNotice('')
     setSubjectInput('')
@@ -172,7 +411,11 @@ export default function Schools() {
   }
 
   const openEditModal = (school) => {
-    setForm({ ...school, classPublications: getClassPublications(school) })
+    setForm({
+      ...school,
+      classSections: getClassSections(school),
+      classPublications: getClassPublications(school),
+    })
     setEditingSchool(school)
     setNotice('')
     setSubjectInput('')
@@ -182,7 +425,11 @@ export default function Schools() {
   const closeSchoolModal = () => {
     setSchoolModalOpen(false)
     setEditingSchool(null)
-    setForm({ ...emptySchool, classPublications: {} })
+    setForm({
+      ...emptySchool,
+      classSections: getClassSections(emptySchool),
+      classPublications: getClassPublications(emptySchool),
+    })
     setSubjectInput('')
     setNotice('')
   }
@@ -191,14 +438,43 @@ export default function Schools() {
     setForm((current) => ({ ...current, [key]: value }))
   }
 
-  const updateClassPublication = (className, publicationName) => {
+  const updateClassSection = (className, count) => {
+    setForm((current) => ({
+      ...current,
+      classSections: updateClassSectionsMap(current.classSections, className, count),
+    }))
+  }
+
+  const updateClassPublication = (className, publicationIndex, publicationName) => {
+    setForm((current) => {
+      const publications = [...(current.classPublications?.[className] || [])]
+      publications[publicationIndex] = publicationName
+      return {
+        ...current,
+        classPublications: updateClassPublicationsMap(current.classPublications, className, publications),
+      }
+    })
+  }
+
+  const addClassPublication = (className) => {
     setForm((current) => ({
       ...current,
       classPublications: {
         ...(current.classPublications || {}),
-        [className]: publicationName,
+        [className]: [...(current.classPublications?.[className] || []), ''],
       },
     }))
+  }
+
+  const removeClassPublication = (className, publicationIndex) => {
+    setForm((current) => {
+      const publications = [...(current.classPublications?.[className] || [])]
+      publications.splice(publicationIndex, 1)
+      return {
+        ...current,
+        classPublications: updateClassPublicationsMap(current.classPublications, className, publications),
+      }
+    })
   }
 
   const addSubject = () => {
@@ -214,28 +490,112 @@ export default function Schools() {
     updateForm('customSubjects', form.customSubjects.filter((item) => item !== subject))
   }
 
-  const saveSchool = () => {
-    if (!form.name.trim() || !form.owner.trim() || !form.contact.trim() || !form.location.trim()) {
-      setNotice('School name, owner, contact, and city are required.')
-      return
-    }
+  const credentialContextSchools = useMemo(
+    () => schools.filter((school) => school.id !== editingSchool?.id),
+    [editingSchool?.id, schools],
+  )
 
-    if (editingSchool) {
-      setSchools((current) => current.map((school) => (school.id === editingSchool.id ? { ...form, id: editingSchool.id } : school)))
-      showToast('School updated successfully', 'success')
-      closeSchoolModal()
-      return
-    }
+  const credentialPreview = useMemo(
+    () => createSchoolManagementCredentials({ ...editingSchool, ...form }, credentialContextSchools),
+    [credentialContextSchools, editingSchool, form],
+  )
 
-    setSchools((current) => [...current, { ...form, id: current.length ? Math.max(...current.map((school) => school.id)) + 1 : 1 }])
-    showToast('School added successfully', 'success')
-    closeSchoolModal()
+  const copyText = async (value, label) => {
+    if (!value) return
+
+    try {
+      await navigator.clipboard.writeText(value)
+      showToast(`${label} copied to clipboard.`, 'success')
+    } catch {
+      showToast(`Unable to copy ${label.toLowerCase()}.`, 'error')
+    }
   }
 
-  const confirmDelete = () => {
-    setSchools((current) => current.filter((school) => school.id !== deleteSchool.id))
-    showToast('School deleted successfully', 'success')
-    setDeleteSchool(null)
+  const saveSchool = async () => {
+    if (!databaseReady) {
+      setNotice(databaseError || 'Firebase school database is not ready yet.')
+      return
+    }
+
+    if (!form.name.trim() || !form.owner.trim() || !form.contact.trim() || !form.location.trim() || !form.pincode.trim()) {
+      setNotice('School name, owner, contact, city, and pincode are required.')
+      return
+    }
+
+    if (Number(form.students) < 0) {
+      setNotice('Number of students cannot be negative.')
+      return
+    }
+
+    if (Number(form.collectionRatePerStudent) < 0) {
+      setNotice('Yearly collection per student cannot be negative.')
+      return
+    }
+
+    setSaving(true)
+    setNotice('')
+
+    try {
+      const documentId = createSchoolDocumentId(form)
+      const schoolRef = doc(firebaseDb, SCHOOLS_COLLECTION, documentId)
+      const payload = buildSchoolPayload(
+        {
+        ...form,
+          managementLoginId: credentialPreview.managementLoginId,
+          managementLoginIdNormalized: credentialPreview.managementLoginIdNormalized,
+          managementInitialPassword: credentialPreview.managementInitialPassword,
+          managementPassword: form.managementPassword?.trim() || credentialPreview.managementPassword,
+          managementAccounts: credentialPreview.managementAccounts,
+          managementDashboardUrl: credentialPreview.managementDashboardUrl,
+          managementPasswordUpdatedAt: serverTimestamp(),
+        },
+        { documentId },
+      )
+
+      if (editingSchool) {
+        const batch = writeBatch(firebaseDb)
+        batch.set(schoolRef, payload, { merge: true })
+        if (editingSchool.id !== documentId) {
+          batch.delete(doc(firebaseDb, SCHOOLS_COLLECTION, editingSchool.id))
+        }
+        await batch.commit()
+        showToast('School updated in Firebase successfully', 'success')
+        closeSchoolModal()
+        return
+      }
+
+      const batch = writeBatch(firebaseDb)
+      batch.set(schoolRef, buildSchoolPayload(form, { documentId, createdAt: serverTimestamp() }))
+      await batch.commit()
+      showToast('School added to Firebase successfully', 'success')
+      closeSchoolModal()
+    } catch (error) {
+      const message = firebaseErrorMessage(error)
+      setNotice(message)
+      showToast(message, 'error')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const confirmDelete = async () => {
+    if (!deleteSchool) return
+
+    if (!databaseReady) {
+      showToast(databaseError || 'Firebase school database is not ready yet.', 'error')
+      return
+    }
+
+    setDeleting(true)
+    try {
+      await deleteDoc(doc(firebaseDb, SCHOOLS_COLLECTION, deleteSchool.id))
+      showToast('School deleted from Firebase successfully', 'success')
+      setDeleteSchool(null)
+    } catch (error) {
+      showToast(firebaseErrorMessage(error), 'error')
+    } finally {
+      setDeleting(false)
+    }
   }
 
   const total = schools.length
@@ -250,6 +610,16 @@ export default function Schools() {
         subtitle="Manage all onboarded schools"
         action={{ label: 'Add School', icon: Plus, onClick: openAddModal }}
       />
+
+      <div className={`rounded-2xl border px-4 py-3 text-sm font-semibold ${
+        databaseReady
+          ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'
+          : 'border-amber-500/30 bg-amber-500/10 text-amber-200'
+      }`}>
+        {databaseReady
+          ? 'Firebase linked: schools are loading and saving from the Firestore schools collection.'
+          : databaseError || 'Connecting to Firebase schools collection...'}
+      </div>
 
       <section className="rounded-2xl border border-slate-700 bg-slate-800 p-4 shadow-lg">
         <div className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(520px,780px)_max-content] xl:items-center">
@@ -300,23 +670,50 @@ export default function Schools() {
       </div>
 
       <section className="rounded-2xl border border-slate-700 bg-slate-800 p-5 shadow-lg">
-        {filteredSchools.length ? (
+        {schoolsLoading ? (
+          <EmptyState icon={Building2} title="Loading schools from Firebase" subtitle="Connecting to the Firestore schools collection." />
+        ) : filteredSchools.length ? (
           <DataTable
-            columns={['School', 'Owner', 'Location', 'Students', 'Syllabus', 'Grades', 'Class Publications', 'Status', 'Actions']}
-            minWidth="1120px"
+            columns={['School', 'Owner', 'Management IDs', 'Location', 'Students', 'Syllabus', 'Grades', 'Class Publications', 'Status', 'Actions']}
+            minWidth="1280px"
           >
             {filteredSchools.map((school) => (
               <tr key={school.id} className="border-t border-slate-700">
                 <td className="py-3">
-                  <p className="font-semibold text-slate-100">{school.name}</p>
-                  <p className="text-xs text-slate-400">{school.language}</p>
+                  <div className="flex min-w-0 items-center gap-3">
+                    <SchoolLogo
+                      name={school.name}
+                      logoPreview={school.logoPreview}
+                      className="h-11 w-16 rounded-xl bg-slate-900 border-slate-700"
+                      imageClassName="object-contain p-1.5"
+                      fallbackClassName="text-sm"
+                    />
+                    <div className="min-w-0">
+                      <p className="break-words font-semibold leading-tight text-slate-100">{school.name}</p>
+                      <p className="text-xs text-slate-400">{school.language}</p>
+                    </div>
+                  </div>
                 </td>
                 <td className="py-3">
                   <p className="text-slate-300">{school.owner}</p>
                   <p className="text-xs text-slate-500">{school.contact}</p>
                 </td>
+                <td className="py-3">
+                  <div className="flex flex-wrap gap-1.5">
+                    {(school.managementAccounts?.length ? school.managementAccounts : defaultManagementLogins).map((account) => (
+                      <span
+                        key={`${school.id}-${account.id}`}
+                        className="inline-flex rounded-full border border-blue-500/20 bg-blue-500/10 px-2.5 py-1 text-[11px] font-semibold text-blue-200"
+                      >
+                        {account.loginId}
+                      </span>
+                    ))}
+                  </div>
+                  <p className="mt-1 text-[11px] text-slate-500">{school.managementAccounts?.length || 3} management logins ready</p>
+                </td>
                 <td className="py-3 text-slate-300">
                   {school.location}, {school.state}
+                  <p className="text-xs text-slate-500">{school.pincode || 'No pincode'}</p>
                 </td>
                 <td className="py-3 text-slate-300">{school.students.toLocaleString('en-IN')}</td>
                 <td className="py-3 text-slate-300">{school.syllabus}</td>
@@ -327,10 +724,10 @@ export default function Schools() {
                   <div className="flex items-center gap-2">
                     <BookMarked size={15} className="text-blue-300" />
                     <span className="font-semibold text-slate-100">
-                      {Object.keys(getClassPublications(school)).length}/{getClassesForSchool(school).length}
+                      {countPublicationLinks(getClassPublications(school))}
                     </span>
                   </div>
-                  <p className="mt-1 text-xs text-slate-500">linked class-wise</p>
+                  <p className="mt-1 text-xs text-slate-500">publication books across {getClassesForSchool(school).length} classes</p>
                 </td>
                 <td className="py-3">
                   <Badge label={school.status} type={badgeType(school.status)} />
@@ -375,6 +772,14 @@ export default function Schools() {
               <Field label="Location / City">
                 <input className={inputClass(true)} value={form.location} onChange={(event) => updateForm('location', event.target.value)} />
               </Field>
+              <Field label="Pincode">
+                <input
+                  className={inputClass(true)}
+                  value={form.pincode}
+                  onChange={(event) => updateForm('pincode', event.target.value)}
+                  placeholder="500034"
+                />
+              </Field>
               <Field label="State">
                 <select className={inputClass(true)} value={form.state} onChange={(event) => updateForm('state', event.target.value)}>
                   {indianStates.map((state) => (
@@ -382,12 +787,105 @@ export default function Schools() {
                   ))}
                 </select>
               </Field>
+              <Field label="Number of Students">
+                <input
+                  type="number"
+                  min="0"
+                  className={inputClass(true)}
+                  value={form.students}
+                  onChange={(event) => updateForm('students', Number(event.target.value))}
+                />
+              </Field>
+              <Field label="Yearly Collection per Student">
+                <input
+                  type="number"
+                  min="0"
+                  className={inputClass(true)}
+                  value={form.collectionRatePerStudent}
+                  onChange={(event) => updateForm('collectionRatePerStudent', Number(event.target.value))}
+                />
+              </Field>
               <Field label="Status">
                 <select className={inputClass(true)} value={form.status} onChange={(event) => updateForm('status', event.target.value)}>
                   <option>Active</option>
                   <option>Pending</option>
                   <option>Inactive</option>
                 </select>
+              </Field>
+            </div>
+          </section>
+
+          <section>
+            <div className="mb-3 flex items-center gap-2">
+              <KeyRound size={16} className="text-blue-300" />
+              <h3 className="text-sm font-bold uppercase tracking-wide text-slate-400">Management Login</h3>
+            </div>
+            <div className="rounded-2xl border border-blue-500/25 bg-blue-500/10 p-4 text-sm leading-6 text-blue-100/80">
+              Each school gets three management logins. The password is shared across all three and the first password remains valid if management changes it later.
+            </div>
+            <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
+              {credentialPreview.managementAccounts.map((account) => (
+                <div key={account.id} className="rounded-2xl border border-slate-700 bg-slate-900/50 p-4">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{account.roleLabel}</p>
+                  <p className="mt-2 text-sm font-bold text-slate-100">{account.loginId}</p>
+                  <p className="mt-1 text-xs text-slate-400">Shared with this school</p>
+                  <div className="mt-3 flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => copyText(account.loginId, `${account.roleLabel} login`)}
+                      className="flex h-10 items-center gap-2 rounded-xl border border-slate-600 px-3 text-xs font-semibold text-slate-300 hover:bg-slate-700"
+                    >
+                      <Copy size={14} />
+                      ID
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => copyText(form.managementPassword || credentialPreview.managementPassword, `${account.roleLabel} password`)}
+                      className="flex h-10 items-center gap-2 rounded-xl border border-slate-600 px-3 text-xs font-semibold text-slate-300 hover:bg-slate-700"
+                    >
+                      <Copy size={14} />
+                      PW
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+              <Field label="Dashboard Link">
+                <div className="flex gap-2">
+                  <input className={inputClass(true)} value={credentialPreview.managementDashboardUrl} readOnly />
+                  <button
+                    type="button"
+                    onClick={() => window.open(credentialPreview.managementDashboardUrl, '_blank', 'noopener,noreferrer')}
+                    className="flex h-11 items-center gap-2 rounded-xl border border-blue-500/40 px-3 text-sm font-semibold text-blue-200 hover:bg-blue-500/10"
+                  >
+                    <ExternalLink size={16} />
+                    Open
+                  </button>
+                </div>
+              </Field>
+              <Field label="School Password">
+                <div className="flex gap-2">
+                  <input
+                    className={inputClass(true)}
+                    value={form.managementPassword || credentialPreview.managementPassword}
+                    onChange={(event) => updateForm('managementPassword', event.target.value)}
+                    placeholder="Auto-generated password"
+                  />
+                  <button type="button" onClick={() => copyText(form.managementPassword || credentialPreview.managementPassword, 'Password')} className="flex h-11 items-center gap-2 rounded-xl border border-slate-600 px-3 text-sm font-semibold text-slate-300 hover:bg-slate-700">
+                    <Copy size={16} />
+                    Copy
+                  </button>
+                </div>
+              </Field>
+              <Field label="First Password">
+                <div className="flex gap-2">
+                  <input className={inputClass(true)} value={credentialPreview.managementInitialPassword} readOnly />
+                  <button type="button" onClick={() => copyText(credentialPreview.managementInitialPassword, 'First password')} className="flex h-11 items-center gap-2 rounded-xl border border-slate-600 px-3 text-sm font-semibold text-slate-300 hover:bg-slate-700">
+                    <Copy size={16} />
+                    Copy
+                  </button>
+                </div>
               </Field>
             </div>
           </section>
@@ -459,29 +957,79 @@ export default function Schools() {
           </section>
 
           <section>
-            <h3 className="mb-3 text-sm font-bold uppercase tracking-wide text-slate-400">Class-wise Publication Linking</h3>
+            <h3 className="mb-3 text-sm font-bold uppercase tracking-wide text-slate-400">Class-wise Sections & Publication Linking</h3>
             <div className="mb-4 rounded-2xl border border-blue-500/25 bg-blue-500/10 p-4 text-sm leading-6 text-blue-100/80">
-              Select one generated publication set for each class in this school. Publications are class, syllabus, state, and language specific, so Saraswathi School can use Kindergarten Publication 3 for LKG while another school uses a different kindergarten set.
+              Set a separate section count for each class and attach one or more publication books to the same class. If a class uses two books, add two rows.
             </div>
-            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+            <div className="space-y-4">
               {getClassesForSchool(form).map((className) => {
                 const options = matchingPublicationOptions(form, className)
+                const publications = form.classPublications?.[className] || ['']
+                const sectionCount = form.classSections?.[className] ?? form.sections
 
                 return (
-                  <Field key={className} label={`Class ${className}`}>
-                    <select
-                      className={inputClass(true)}
-                      value={form.classPublications?.[className] || ''}
-                      onChange={(event) => updateClassPublication(className, event.target.value)}
-                    >
-                      <option value="">Select publication</option>
-                      {options.map((publication) => (
-                        <option key={publication.id} value={publication.name}>
-                          {publication.name} - {publication.publisher}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
+                  <div key={className} className="rounded-2xl border border-slate-700 bg-slate-900/50 p-4">
+                    <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                      <div>
+                        <p className="text-sm font-bold text-slate-100">Class {className}</p>
+                        <p className="mt-1 text-xs text-slate-400">Adjust the number of sections and link one or more publication books for this class.</p>
+                      </div>
+                      <div className="w-full lg:w-40">
+                        <Field label="Sections">
+                          <input
+                            type="number"
+                            min="1"
+                            className={inputClass(true)}
+                            value={sectionCount}
+                            onChange={(event) => updateClassSection(className, Number(event.target.value))}
+                          />
+                        </Field>
+                      </div>
+                    </div>
+
+                    <div className="mt-4">
+                      <div className="mb-2 flex items-center justify-between gap-3">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Publication Books</p>
+                        <button
+                          type="button"
+                          onClick={() => addClassPublication(className)}
+                          className="flex h-9 items-center gap-2 rounded-xl border border-blue-500/40 px-3 text-xs font-semibold text-blue-200 hover:bg-blue-500/10"
+                        >
+                          <Plus size={14} />
+                          Add Book
+                        </button>
+                      </div>
+
+                      <div className="space-y-3">
+                        {publications.map((publicationName, publicationIndex) => (
+                          <div key={`${className}-${publicationIndex}`} className="flex gap-2">
+                            <select
+                              className={inputClass(true)}
+                              value={publicationName}
+                              onChange={(event) => updateClassPublication(className, publicationIndex, event.target.value)}
+                            >
+                              <option value="">Select publication</option>
+                              {options.map((publication) => (
+                                <option key={publication.id} value={publication.name}>
+                                  {publication.name} - {publication.publisher}
+                                </option>
+                              ))}
+                            </select>
+                            {publications.length > 1 ? (
+                              <button
+                                type="button"
+                                onClick={() => removeClassPublication(className, publicationIndex)}
+                                className="flex h-11 shrink-0 items-center justify-center rounded-xl border border-slate-600 px-3 text-slate-300 hover:bg-slate-700"
+                                aria-label={`Remove publication from class ${className}`}
+                              >
+                                <X size={16} />
+                              </button>
+                            ) : null}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
                 )
               })}
             </div>
@@ -489,15 +1037,15 @@ export default function Schools() {
 
           <section>
             <h3 className="mb-3 text-sm font-bold uppercase tracking-wide text-slate-400">Media</h3>
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-[160px_1fr]">
-              <div className="flex aspect-square items-center justify-center overflow-hidden rounded-2xl border border-slate-700 bg-slate-900">
-                {form.logoPreview ? (
-                  <img src={form.logoPreview} alt="School logo preview" className="h-full w-full object-cover" />
-                ) : (
-                  <Image size={36} className="text-slate-500" />
-                )}
-              </div>
-              <div>
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-[160px_1fr]">
+                <SchoolLogo
+                  name={form.name}
+                  logoPreview={form.logoPreview}
+                  className="aspect-square w-full rounded-2xl bg-slate-900 border-slate-700"
+                  imageClassName="object-contain p-3"
+                  fallbackClassName="text-4xl"
+                />
+                <div>
                 <label className="flex h-12 cursor-pointer items-center gap-3 rounded-xl border border-slate-600 bg-slate-700 px-4 text-sm font-semibold text-slate-200 hover:bg-slate-600">
                   <Upload size={17} />
                   Select School Logo
@@ -505,15 +1053,27 @@ export default function Schools() {
                     type="file"
                     accept="image/*"
                     className="hidden"
-                    onChange={(event) => {
+                    onChange={async (event) => {
                       const file = event.target.files?.[0]
-                      if (file) {
-                        updateForm('logoPreview', URL.createObjectURL(file))
+                      if (!file) return
+
+                      if (file.size > 650 * 1024) {
+                        setNotice('School logo must be under 650 KB because it is stored directly in Firestore.')
+                        event.target.value = ''
+                        return
+                      }
+
+                      try {
+                        const dataUrl = await readImageAsDataUrl(file)
+                        updateForm('logoPreview', dataUrl)
+                        setNotice('')
+                      } catch (error) {
+                        setNotice(error.message)
                       }
                     }}
                   />
                 </label>
-                <p className="mt-2 text-sm text-slate-400">Logo will be stored to Google Drive. Link saved to database.</p>
+                <p className="mt-2 text-sm text-slate-400">Logo image is stored directly in the school Firestore document.</p>
               </div>
             </div>
           </section>
@@ -523,25 +1083,110 @@ export default function Schools() {
           <button type="button" onClick={closeSchoolModal} className="h-11 rounded-xl border border-slate-600 px-4 text-sm font-semibold text-slate-300 hover:bg-slate-700">
             Cancel
           </button>
-          <button type="button" onClick={saveSchool} className="h-11 rounded-xl bg-blue-500 px-4 text-sm font-semibold text-white hover:bg-blue-600">
-            {editingSchool ? 'Update School' : 'Save School'}
+          <button
+            type="button"
+            onClick={saveSchool}
+            disabled={saving}
+            className="h-11 rounded-xl bg-blue-500 px-4 text-sm font-semibold text-white hover:bg-blue-600 disabled:opacity-60"
+          >
+            {saving ? 'Saving...' : editingSchool ? 'Update School' : 'Save School'}
           </button>
         </div>
       </Modal>
 
-      <Modal isOpen={Boolean(viewSchool)} onClose={() => setViewSchool(null)} title="School Details" size="lg">
+      <Modal isOpen={Boolean(viewSchool)} onClose={() => setViewSchool(null)} title="School Details" size="xl">
         {viewSchool && (
           <>
+            <div className="rounded-2xl border border-blue-500/25 bg-blue-500/10 p-4">
+              <div className="mb-3 flex items-center gap-2">
+                <KeyRound size={16} className="text-blue-300" />
+                <p className="text-xs font-semibold uppercase tracking-wide text-blue-100/70">Management Access</p>
+              </div>
+              <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+                <div className="rounded-xl border border-slate-700 bg-slate-900/50 p-4">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Dashboard Link</p>
+                  <p className="mt-2 break-all text-sm font-semibold text-slate-100">
+                    {viewSchool.managementDashboardUrl || DEFAULT_MANAGEMENT_DASHBOARD_URL}
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => copyText(viewSchool.managementDashboardUrl || DEFAULT_MANAGEMENT_DASHBOARD_URL, 'Dashboard link')}
+                      className="flex h-10 items-center gap-2 rounded-xl border border-slate-600 px-3 text-sm font-semibold text-slate-300 hover:bg-slate-700"
+                    >
+                      <Copy size={16} />
+                      Copy Link
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => window.open(viewSchool.managementDashboardUrl || DEFAULT_MANAGEMENT_DASHBOARD_URL, '_blank', 'noopener,noreferrer')}
+                      className="flex h-10 items-center gap-2 rounded-xl border border-blue-500/40 px-3 text-sm font-semibold text-blue-200 hover:bg-blue-500/10"
+                    >
+                      <ExternalLink size={16} />
+                      Open
+                    </button>
+                  </div>
+                </div>
+                <div className="rounded-xl border border-slate-700 bg-slate-900/50 p-4">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Login IDs</p>
+                  <p className="mt-2 break-all text-sm font-semibold text-slate-100">
+                    {(viewSchool.managementAccounts || credentialPreview.managementAccounts).map((account) => account.loginId).join(' / ')}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-400">ADMIN / ADMIN2 / ADMIN3</p>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      copyText(
+                        (viewSchool.managementAccounts || credentialPreview.managementAccounts)
+                          .map((account) => account.loginId)
+                          .join(' / '),
+                        'Login IDs',
+                      )
+                    }
+                    className="mt-3 flex h-10 items-center gap-2 rounded-xl border border-slate-600 px-3 text-sm font-semibold text-slate-300 hover:bg-slate-700"
+                  >
+                    <Copy size={16} />
+                    Copy IDs
+                  </button>
+                </div>
+                <div className="rounded-xl border border-slate-700 bg-slate-900/50 p-4">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Shared Password</p>
+                  <p className="mt-2 break-all text-sm font-semibold text-slate-100">{viewSchool.managementPassword || credentialPreview.managementPassword}</p>
+                  <p className="mt-1 text-xs text-slate-400">First password: {credentialPreview.managementInitialPassword}</p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => copyText(viewSchool.managementPassword || credentialPreview.managementPassword, 'Password')}
+                      className="flex h-10 items-center gap-2 rounded-xl border border-slate-600 px-3 text-sm font-semibold text-slate-300 hover:bg-slate-700"
+                    >
+                      <Copy size={16} />
+                      Copy Password
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => copyText(credentialPreview.managementInitialPassword, 'First password')}
+                      className="flex h-10 items-center gap-2 rounded-xl border border-slate-600 px-3 text-sm font-semibold text-slate-300 hover:bg-slate-700"
+                    >
+                      <Copy size={16} />
+                      Copy First
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               {[
                 ['School', viewSchool.name],
                 ['Owner', viewSchool.owner],
                 ['Contact', viewSchool.contact],
                 ['Location', `${viewSchool.location}, ${viewSchool.state}`],
+                ['Pincode', viewSchool.pincode || '-'],
                 ['Students', viewSchool.students.toLocaleString('en-IN')],
+                ['Management Logins', (viewSchool.managementAccounts || credentialPreview.managementAccounts).map((account) => account.loginId).join(' / ')],
                 ['Syllabus', viewSchool.syllabus],
                 ['Grades', `${viewSchool.gradeFrom} - ${viewSchool.gradeTo}`],
-                ['Sections', viewSchool.sections],
+                ['Default Sections', viewSchool.sections],
                 ['Primary Language', viewSchool.language],
                 ['Joined', viewSchool.joined],
               ].map(([label, value]) => (
@@ -558,14 +1203,41 @@ export default function Schools() {
               </div>
             </div>
             <div className="mt-4 rounded-2xl border border-slate-700 bg-slate-900/50 p-4">
-              <p className="text-xs font-semibold text-slate-500">Class-wise Publication Links</p>
+              <p className="text-xs font-semibold text-slate-500">Class-wise Sections</p>
+              <div className="mt-3 grid grid-cols-1 gap-2 md:grid-cols-2">
+                {getClassesForSchool(viewSchool).map((className) => {
+                  const sectionCount = getClassSections(viewSchool)[className]
+                  return (
+                    <div key={className} className="rounded-xl bg-slate-800 p-3">
+                      <p className="text-xs font-semibold text-slate-500">Class {className}</p>
+                      <p className="mt-1 text-sm font-semibold text-slate-100">
+                        {sectionCount} section{sectionCount === 1 ? '' : 's'}
+                      </p>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+            <div className="mt-4 rounded-2xl border border-slate-700 bg-slate-900/50 p-4">
+              <p className="text-xs font-semibold text-slate-500">Class-wise Publication Books</p>
               <div className="mt-3 grid grid-cols-1 gap-2 md:grid-cols-2">
                 {getClassesForSchool(viewSchool).map((className) => (
                   <div key={className} className="rounded-xl bg-slate-800 p-3">
                     <p className="text-xs font-semibold text-slate-500">Class {className}</p>
-                    <p className="mt-1 text-sm font-semibold text-slate-100">
-                      {getClassPublications(viewSchool)[className] || 'Not linked yet'}
-                    </p>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {getClassPublications(viewSchool)[className]?.length ? (
+                        getClassPublications(viewSchool)[className].map((publication) => (
+                          <span
+                            key={`${className}-${publication}`}
+                            className="inline-flex rounded-full border border-blue-500/20 bg-blue-500/10 px-2.5 py-1 text-[11px] font-semibold text-blue-100"
+                          >
+                            {publication}
+                          </span>
+                        ))
+                      ) : (
+                        <span className="text-sm font-semibold text-slate-100">Not linked yet</span>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -597,8 +1269,13 @@ export default function Schools() {
               <button type="button" onClick={() => setDeleteSchool(null)} className="h-10 rounded-xl border border-slate-600 px-4 text-sm font-semibold text-slate-300 hover:bg-slate-700">
                 Cancel
               </button>
-              <button type="button" onClick={confirmDelete} className="h-10 rounded-xl bg-red-500 px-4 text-sm font-semibold text-white hover:bg-red-600">
-                Delete
+              <button
+                type="button"
+                onClick={confirmDelete}
+                disabled={deleting}
+                className="h-10 rounded-xl bg-red-500 px-4 text-sm font-semibold text-white hover:bg-red-600 disabled:opacity-60"
+              >
+                {deleting ? 'Deleting...' : 'Delete'}
               </button>
             </div>
           </>
