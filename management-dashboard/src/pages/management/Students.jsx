@@ -28,7 +28,7 @@ import Modal from '../../components/ui/Modal'
 import PageHeader from '../../components/ui/PageHeader'
 import SearchBar from '../../components/ui/SearchBar'
 import StatCard from '../../components/ui/StatCard'
-import { addAchievement, getAchievements, subscribeToAchievements } from '../../data/achievementsStore'
+import { achievementCategories, achievementLevels, createAchievement, fetchAchievements, getAchievementMembers } from '../../data/achievementsRepository'
 import {
   buildFeeEntry,
   feeCategoryOptions,
@@ -41,7 +41,7 @@ import {
   loadRowsFromGoogleSheet,
   loadRowsFromSpreadsheetFile,
 } from '../../data/spreadsheetImportService'
-import { getExamMarks, subscribeToExamMarks } from '../../data/resultsStore'
+import { fetchStudentReportCards } from '../../data/resultsRepository'
 import {
   deleteAllStudents,
   fetchStudents,
@@ -49,6 +49,7 @@ import {
   fetchTransportRoutes,
   getSchoolSettings,
   saveStudentRecord,
+  syncStudentCountToAdmin,
   defaultSchoolSettings,
 } from '../../data/schoolManagementRepository'
 import { getActiveGradesForSchool, getSectionsForClass } from '../../utils/sectionHelper'
@@ -58,17 +59,14 @@ const grades = ['LKG', 'UKG', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10']
 const fallbackSections = []
 const addNewClassValue = '__ADD_NEW_CLASS__'
 const addNewSectionValue = '__ADD_NEW_SECTION__'
-const subjects = ['Mathematics', 'Science', 'Social Studies', 'English', 'Telugu', 'Hindi', 'Sanskrit', 'Computer Science', 'Moral Science', 'Art', 'Physical Education', 'Other']
 const bloodGroups = ['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-']
 const casteCategories = ['General', 'OBC', 'SC', 'ST', 'EWS', 'Minority', 'Other']
-const resultTypes = ['Slip Test', 'Surprise Test', 'Dictation', 'Unit Test', 'Half Yearly', 'Final Exam', 'Other']
-const achievementCategories = ['Academic', 'Sports', 'Arts', 'Cultural', 'Other']
 const feeCategoryChoices = feeCategoryOptions
 
 const initialStudents = []
 
 const emptyStudent = {
-  rollNumber: '2526011',
+  rollNumber: '',
   name: '',
   casteCategory: 'General',
   grade: '1',
@@ -330,38 +328,24 @@ function normalizeStudent(student) {
   }
 }
 
+// Roll number doubles as the Firestore document ID for a student, so suggesting a fixed
+// default here would silently overwrite whichever existing student already holds that
+// roll number on save -- instead this finds the highest current roll number (whatever
+// convention this school uses, plain sequential or year-prefixed) and suggests the next
+// one, preserving the same digit width (e.g. "110" -> "111", "2526010" -> "2526011").
+function suggestNextRollNumber(students = []) {
+  const numericRolls = students
+    .map((student) => ({ raw: String(student.rollNumber || '').trim(), value: Number(student.rollNumber) }))
+    .filter((entry) => entry.raw && Number.isFinite(entry.value))
+  if (!numericRolls.length) return ''
+  const maxEntry = numericRolls.reduce((max, entry) => (entry.value > max.value ? entry : max))
+  return String(maxEntry.value + 1).padStart(maxEntry.raw.length, '0')
+}
+
 function csvBoolean(value, fallback = false) {
   const normalized = String(value ?? '').trim().toLowerCase()
   if (!normalized) return fallback
   return ['yes', 'y', 'true', '1', 'on'].includes(normalized)
-}
-
-function calculateExamTotals(subjectRows) {
-  const normalizedSubjects = subjectRows
-    .filter((subject) => subject.subject && subject.maxMarks !== '' && subject.marksObtained !== '')
-    .map((subject) => {
-      const maxMarks = Number(subject.maxMarks || 0)
-      const marksObtained = Number(subject.marksObtained || 0)
-      const percent = maxMarks ? (marksObtained / maxMarks) * 100 : 0
-      return {
-        subject: subject.subject,
-        maxMarks,
-        marksObtained,
-        grade: subject.grade || gradeFromPercent(percent),
-        remarks: subject.remarks || '',
-      }
-    })
-  const totalMaxMarks = normalizedSubjects.reduce((sum, subject) => sum + subject.maxMarks, 0)
-  const totalMarksObtained = normalizedSubjects.reduce((sum, subject) => sum + subject.marksObtained, 0)
-  const percentage = totalMaxMarks ? Number(((totalMarksObtained / totalMaxMarks) * 100).toFixed(1)) : 0
-
-  return {
-    subjects: normalizedSubjects,
-    totalMaxMarks,
-    totalMarksObtained,
-    percentage,
-    overallGrade: gradeFromPercent(percentage),
-  }
 }
 
 function nextGrade(grade) {
@@ -458,14 +442,13 @@ function ResultCard({ result }) {
       <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <p className="font-bold text-slate-100">{result.examName}</p>
-            <Badge label={result.examType} type="neutral" />
-            <Badge label={`Locked ${result.overallGrade}`} type={badgeType(result.overallGrade)} />
+            <p className="font-bold text-slate-100">{result.tableName}</p>
+            <Badge label={`${result.overallGrade}${result.cgpa !== null && result.cgpa !== undefined ? ` -- CGPA ${result.cgpa}` : ''}`} type={badgeType(result.overallGrade)} />
           </div>
           <p className="mt-2 text-sm text-slate-400">
-            {result.examDate} | Class {result.className || result.class}{result.section ? `-${result.section}` : ''} | {result.totalMarksObtained}/{result.totalMaxMarks} | {result.percentage}%
+            {result.grade}{result.section ? `-${result.section}` : ''} | AY {result.academicYear} | {result.totalMarksObtained}/{result.totalMaxMarks} | {result.percentage}%
           </p>
-          <p className="mt-1 text-xs text-slate-500">Uploaded by {result.uploadedBy} on {result.uploadDate}</p>
+          <p className="mt-1 text-xs text-slate-500">Entered by {result.enteredBy} ({result.source === 'excel-import' ? 'Excel import' : 'Manual entry'})</p>
         </div>
         <button
           type="button"
@@ -478,18 +461,25 @@ function ResultCard({ result }) {
       </div>
 
       {expanded && (
-        <div className="mt-4">
-          <DataTable columns={['Subject', 'Max Marks', 'Marks Obtained', 'Grade', 'Remarks']} minWidth="720px">
-            {result.subjects.map((subject) => (
-              <tr key={`${result.id}-${subject.subject}`} className="border-t border-slate-700">
-                <td className="py-3 pr-4 font-semibold text-slate-100">{subject.subject}</td>
-                <td className="py-3 pr-4 text-slate-300">{subject.maxMarks}</td>
-                <td className="py-3 pr-4 text-slate-300">{subject.marksObtained}</td>
-                <td className="py-3 pr-4"><Badge label={subject.grade} type={badgeType(subject.grade)} /></td>
-                <td className="py-3 pr-4 text-slate-400">{subject.remarks || '-'}</td>
-              </tr>
-            ))}
-          </DataTable>
+        <div className="mt-4 space-y-2">
+          {result.subjects.map((subject) => (
+            <div key={subject.key} className="rounded-xl border border-slate-700 bg-slate-800/60 p-3">
+              <div className="flex items-center justify-between">
+                <p className="font-semibold text-slate-100">{subject.label}</p>
+                <p className="text-sm text-slate-300">{subject.marksObtained} / {subject.maxMarks}</p>
+              </div>
+              {subject.hasComponents && (
+                <div className="mt-2 space-y-1 pl-3">
+                  {subject.components.map((component) => (
+                    <div key={component.key} className="flex items-center justify-between text-sm text-slate-400">
+                      <span>{component.label}</span>
+                      <span>{component.marksObtained} / {component.maxMarks}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          ))}
         </div>
       )}
     </div>
@@ -500,8 +490,8 @@ export default function Students() {
   const { session, school, showToast } = useOutletContext()
   const schoolId = session?.schoolId || ''
   const [students, setStudents] = useState(() => initialStudents.map(normalizeStudent))
-  const [globalAchievements, setGlobalAchievements] = useState(() => getAchievements())
-  const [sharedExamMarks, setSharedExamMarks] = useState(() => getExamMarks())
+  const [globalAchievements, setGlobalAchievements] = useState([])
+  const [selectedStudentReportCards, setSelectedStudentReportCards] = useState([])
   const [schoolGrades, setSchoolGrades] = useState([])
   const [schoolSettings, setSchoolSettings] = useState(defaultSchoolSettings)
   const [teachers, setTeachers] = useState([])
@@ -550,13 +540,8 @@ export default function Students() {
   const [studentDraft, setStudentDraft] = useState(emptyStudent)
   const [staffSearch, setStaffSearch] = useState('')
   const [savingStudent, setSavingStudent] = useState(false)
-  const [examDraft, setExamDraft] = useState({
-    examName: '',
-    examType: 'Unit Test',
-    examDate: '2026-06-11',
-    subjectRows: [{ subject: 'Mathematics', maxMarks: 50, marksObtained: '', remarks: '' }],
-  })
-  const [achievementDraft, setAchievementDraft] = useState({ title: '', category: 'Academic', date: '2026-06-11', description: '' })
+  const [achievementDraft, setAchievementDraft] = useState({ title: '', level: 'School', category: 'Academic', date: '2026-06-11', description: '' })
+  const [uploadingAchievement, setUploadingAchievement] = useState(false)
   const [paymentFeeId, setPaymentFeeId] = useState(null)
   const [paymentDraft, setPaymentDraft] = useState({ amount: '', method: 'Cash', reference: '', notes: '' })
   const [editFeeId, setEditFeeId] = useState(null)
@@ -564,8 +549,26 @@ export default function Students() {
   const [selectedPaymentsByFee, setSelectedPaymentsByFee] = useState({})
   const [receiptData, setReceiptData] = useState(null)
 
-  useEffect(() => subscribeToAchievements((records) => setGlobalAchievements([...records])), [])
-  useEffect(() => subscribeToExamMarks((records) => setSharedExamMarks([...records])), [])
+  useEffect(() => {
+    let active = true
+    const loadReportCards = async () => {
+      const studentId = selectedStudent?.rollNumber || selectedStudent?.id
+      if (!schoolId || !studentId) {
+        setSelectedStudentReportCards([])
+        return
+      }
+      try {
+        const cards = await fetchStudentReportCards(schoolId, studentId)
+        if (active) setSelectedStudentReportCards(cards)
+      } catch {
+        if (active) setSelectedStudentReportCards([])
+      }
+    }
+    loadReportCards()
+    return () => {
+      active = false
+    }
+  }, [schoolId, selectedStudent])
   useEffect(() => () => {
     if (autoCloseImportTimeoutRef.current) window.clearTimeout(autoCloseImportTimeoutRef.current)
   }, [])
@@ -577,24 +580,28 @@ export default function Students() {
         setTeachers([])
         setTransportRoutes([])
         setSchoolSettings(defaultSchoolSettings)
+        setGlobalAchievements([])
         return
       }
 
       try {
-        const [settings, teacherRecords, routeRecords] = await Promise.all([
+        const [settings, teacherRecords, routeRecords, achievementRecords] = await Promise.all([
           getSchoolSettings(schoolId),
           fetchTeachers(schoolId),
           fetchTransportRoutes(schoolId),
+          fetchAchievements(schoolId),
         ])
         if (!active) return
         setSchoolSettings(settings || defaultSchoolSettings)
         setTeachers(teacherRecords || [])
         setTransportRoutes(routeRecords || [])
+        setGlobalAchievements(achievementRecords || [])
       } catch {
         if (active) {
           setSchoolSettings(defaultSchoolSettings)
           setTeachers([])
           setTransportRoutes([])
+          setGlobalAchievements([])
         }
       }
     }
@@ -741,16 +748,11 @@ export default function Students() {
     ))
   }, [feeFilter, genderFilter, gradeFilter, search, sectionFilter, sortPrimary, sortSecondary, statusFilter, students])
 
-  const selectedAchievements = useMemo(
-    () => (selectedStudent ? globalAchievements.filter((achievement) => achievement.studentId === selectedStudent.id) : []),
-    [globalAchievements, selectedStudent],
-  )
-  const selectedImportedResults = useMemo(
-    () => (selectedStudent ? sharedExamMarks.filter((record) => record.studentId === selectedStudent.id) : []),
-    [selectedStudent, sharedExamMarks],
-  )
-  const selectedProfileResults = selectedStudent ? [...selectedStudent.results, ...selectedImportedResults] : []
-
+  const selectedAchievements = useMemo(() => {
+    if (!selectedStudent) return []
+    const targetId = selectedStudent.rollNumber || selectedStudent.id
+    return globalAchievements.filter((achievement) => getAchievementMembers(achievement).some((member) => member.studentId === targetId))
+  }, [globalAchievements, selectedStudent])
   const activeStudents = students.filter((student) => student.status === 'Active')
   const gradeSummary = grades.map((grade) => {
     const count = activeStudents.filter((student) => student.grade === grade).length
@@ -821,6 +823,7 @@ export default function Students() {
       const initialGrade = availableGrades[0] || ''
       setStudentDraft({
         ...emptyStudent,
+        rollNumber: suggestNextRollNumber(students),
         grade: initialGrade,
         section: '',
         feeCategory: 'General',
@@ -1069,6 +1072,7 @@ export default function Students() {
         setStudents((current) => [...current, baseStudent])
         closeStudentEditor({ ...emptyStudent, rollNumber: String(Number(studentDraft.rollNumber) + 1) })
         showToast('Student added and credentials generated', 'success')
+        syncStudentCountToAdmin(schoolId).catch(console.error)
       }
     } catch (error) {
       showToast(error.message || 'Unable to save student.', 'error')
@@ -1126,80 +1130,38 @@ export default function Students() {
     showToast(`${student.name} marked as rejoined`, 'success')
   }
 
-  const updateSubjectRow = (index, key, value) => {
-    setExamDraft((current) => ({
-      ...current,
-      subjectRows: current.subjectRows.map((subject, subjectIndex) => (subjectIndex === index ? { ...subject, [key]: value } : subject)),
-    }))
-  }
-
-  const addSubjectRow = () => {
-    setExamDraft((current) => ({
-      ...current,
-      subjectRows: [...current.subjectRows, { subject: 'Mathematics', maxMarks: 50, marksObtained: '', remarks: '' }],
-    }))
-  }
-
-  const removeSubjectRow = (index) => {
-    setExamDraft((current) => ({
-      ...current,
-      subjectRows: current.subjectRows.length === 1 ? current.subjectRows : current.subjectRows.filter((_, subjectIndex) => subjectIndex !== index),
-    }))
-  }
-
-  const uploadExamResult = () => {
-    if (!selectedStudent || !examDraft.examName.trim()) {
-      showToast('Add exam name before uploading result.', 'warning')
-      return
-    }
-
-    const totals = calculateExamTotals(examDraft.subjectRows)
-    if (!totals.subjects.length) {
-      showToast('Add at least one subject with marks before uploading result.', 'warning')
-      return
-    }
-
-    const record = {
-      id: Date.now(),
-      examName: examDraft.examName,
-      examType: examDraft.examType,
-      className: selectedStudent.grade,
-      section: selectedStudent.section,
-      examDate: examDraft.examDate,
-      uploadedBy: 'Lakshmi Devi',
-      uploadDate: '2026-06-11',
-      locked: true,
-      ...totals,
-    }
-    updateStudent(selectedStudent.id, (student) => ({ ...student, results: [...student.results, record] }))
-    setExamDraft({
-      examName: '',
-      examType: 'Unit Test',
-      examDate: '2026-06-11',
-      subjectRows: [{ subject: 'Mathematics', maxMarks: 50, marksObtained: '', remarks: '' }],
-    })
-    showToast('Exam result uploaded and locked', 'success')
-  }
-
-  const uploadAchievement = () => {
+  const uploadAchievement = async () => {
     if (!selectedStudent || !achievementDraft.title.trim()) {
       showToast('Add achievement title before uploading.', 'warning')
       return
     }
 
-    addAchievement({
-      studentId: selectedStudent.id,
-      studentName: selectedStudent.name,
-      studentRollNumber: selectedStudent.rollNumber,
-      class: selectedStudent.grade,
-      section: selectedStudent.section,
-      ...achievementDraft,
-      uploadedBy: 'Lakshmi Devi',
-      uploadDate: '2026-06-11',
-      source: 'student_profile',
-    })
-    setAchievementDraft({ title: '', category: 'Academic', date: '2026-06-11', description: '' })
-    showToast('Achievement uploaded, locked, and linked to the student profile', 'success')
+    setUploadingAchievement(true)
+    try {
+      await createAchievement(schoolId, {
+        students: [{
+          studentId: selectedStudent.rollNumber || selectedStudent.id,
+          studentName: selectedStudent.name,
+          grade: selectedStudent.grade,
+          section: selectedStudent.section,
+        }],
+        academicYear: schoolSettings.academicYear || defaultSchoolSettings.academicYear,
+        title: achievementDraft.title.trim(),
+        level: achievementDraft.level,
+        category: achievementDraft.category,
+        date: achievementDraft.date,
+        description: achievementDraft.description.trim(),
+        uploadedBy: session?.user?.name || 'Management',
+      })
+      const refreshed = await fetchAchievements(schoolId)
+      setGlobalAchievements(refreshed)
+      setAchievementDraft({ title: '', level: 'School', category: 'Academic', date: '2026-06-11', description: '' })
+      showToast('Achievement uploaded, locked, and linked to the student profile', 'success')
+    } catch (error) {
+      showToast(error.message || 'Unable to upload achievement.', 'error')
+    } finally {
+      setUploadingAchievement(false)
+    }
   }
 
   const openPaymentModal = (fee) => {
@@ -1459,6 +1421,9 @@ export default function Students() {
         return Array.from(byId.values())
       })
       setImportSummary(result)
+      if (result.success > 0) {
+        syncStudentCountToAdmin(schoolId).catch(console.error)
+      }
       if (result.success === 0 && result.errors.length > 0) {
         showToast(`Import failed for all ${result.errors.length} row(s) -- download the error report below.`, 'error')
       } else if (result.errors.length > 0) {
@@ -1745,55 +1710,17 @@ export default function Students() {
 
             {activeTab === 'Results & Marks' && (
               <div className="space-y-4">
-                <div className="rounded-2xl border border-slate-700 bg-slate-900/50 p-4">
-                  <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-                    <div>
-                      <p className="font-bold text-slate-100">Upload Exam Result</p>
-                      <p className="mt-1 text-sm text-slate-400">One exam can contain all subjects. Uploaded results are locked and shown as an exam table.</p>
-                    </div>
-                    <Badge label="Add-only" type="neutral" />
-                  </div>
-                  <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
-                    <input className={inputClass(true)} value={examDraft.examName} onChange={(event) => setExamDraft((current) => ({ ...current, examName: event.target.value }))} placeholder="Exam name" />
-                    <select className={inputClass(true)} value={examDraft.examType} onChange={(event) => setExamDraft((current) => ({ ...current, examType: event.target.value }))}>{resultTypes.map((type) => <option key={type}>{type}</option>)}</select>
-                    <input className={inputClass(true)} type="date" value={examDraft.examDate} onChange={(event) => setExamDraft((current) => ({ ...current, examDate: event.target.value }))} />
-                  </div>
-
-                  <div className="mt-4 space-y-3">
-                    {examDraft.subjectRows.map((subjectRow, index) => (
-                      <div key={index} className="grid grid-cols-1 gap-3 rounded-xl border border-slate-700 bg-slate-800/70 p-3 md:grid-cols-[1.2fr_0.7fr_0.7fr_1fr_auto]">
-                        <select className={inputClass(true)} value={subjectRow.subject} onChange={(event) => updateSubjectRow(index, 'subject', event.target.value)}>
-                          {subjects.map((subject) => <option key={subject}>{subject}</option>)}
-                        </select>
-                        <input className={inputClass(true)} type="number" value={subjectRow.maxMarks} onChange={(event) => updateSubjectRow(index, 'maxMarks', event.target.value)} placeholder="Max marks" />
-                        <input className={inputClass(true)} type="number" value={subjectRow.marksObtained} onChange={(event) => updateSubjectRow(index, 'marksObtained', event.target.value)} placeholder="Marks" />
-                        <input className={inputClass(true)} value={subjectRow.remarks} onChange={(event) => updateSubjectRow(index, 'remarks', event.target.value)} placeholder="Remarks / solution note" />
-                        <button type="button" onClick={() => removeSubjectRow(index)} className="h-11 rounded-xl border border-slate-600 px-3 text-sm font-semibold text-slate-300 hover:bg-slate-700">Remove</button>
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="mt-4 flex flex-wrap gap-2">
-                    <button type="button" onClick={addSubjectRow} className="flex h-10 items-center gap-2 rounded-xl border border-slate-600 px-4 text-sm font-semibold text-slate-200 hover:bg-slate-700">
-                      <Plus size={16} />
-                      Add Subject
-                    </button>
-                    <button type="button" onClick={uploadExamResult} className="flex h-10 items-center gap-2 rounded-xl bg-blue-500 px-4 text-sm font-semibold text-white hover:bg-blue-600">
-                      <Upload size={16} />
-                      Upload Exam Result
-                    </button>
-                  </div>
+                <div className="rounded-2xl border border-blue-500/25 bg-blue-500/10 p-4 text-sm leading-6 text-blue-100/80">
+                  Report cards are read-only here -- entering and importing marks happens on the Results page, organized by mark table and class roster.
                 </div>
-
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <p className="text-sm font-semibold text-slate-400">Total exam records: {selectedProfileResults.length}</p>
-                  <Badge label={`${selectedImportedResults.length} imported / synced`} type="info" />
+                  <p className="text-sm font-semibold text-slate-400">Report cards: {selectedStudentReportCards.length}</p>
                 </div>
                 <div className="space-y-3">
-                  {selectedProfileResults.length ? selectedProfileResults.map((result) => (
-                    <ResultCard key={result.id} result={result} />
+                  {selectedStudentReportCards.length ? selectedStudentReportCards.map((result) => (
+                    <ResultCard key={result.tableId} result={result} />
                   )) : (
-                    <EmptyState icon={FileText} title="No result records" subtitle="Exam records will appear here after upload." />
+                    <EmptyState icon={FileText} title="No result records" subtitle="Report cards will appear here once marks are entered on the Results page." />
                   )}
                 </div>
               </div>
@@ -1805,34 +1732,39 @@ export default function Students() {
                   <p className="font-bold text-slate-100">Upload Achievement</p>
                   <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
                     <input className={inputClass(true)} value={achievementDraft.title} onChange={(event) => setAchievementDraft((current) => ({ ...current, title: event.target.value }))} placeholder="Achievement title" />
-                    <select className={inputClass(true)} value={achievementDraft.category} onChange={(event) => setAchievementDraft((current) => ({ ...current, category: event.target.value }))}>{achievementCategories.map((category) => <option key={category}>{category}</option>)}</select>
                     <input className={inputClass(true)} type="date" value={achievementDraft.date} onChange={(event) => setAchievementDraft((current) => ({ ...current, date: event.target.value }))} />
-                    <label className="flex h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-600 px-3 text-sm font-semibold text-slate-200 hover:bg-slate-700">
-                      <Upload size={16} />
-                      Certificate file
-                      <input type="file" className="hidden" />
-                    </label>
-                    <textarea className={`${textareaClass} md:col-span-2`} value={achievementDraft.description} onChange={(event) => setAchievementDraft((current) => ({ ...current, description: event.target.value }))} placeholder="Description" />
+                    <select className={inputClass(true)} value={achievementDraft.level} onChange={(event) => setAchievementDraft((current) => ({ ...current, level: event.target.value }))}>{achievementLevels.map((level) => <option key={level}>{level}</option>)}</select>
+                    <select className={inputClass(true)} value={achievementDraft.category} onChange={(event) => setAchievementDraft((current) => ({ ...current, category: event.target.value }))}>{achievementCategories.map((category) => <option key={category}>{category}</option>)}</select>
+                    <textarea className={`${textareaClass} md:col-span-2`} value={achievementDraft.description} onChange={(event) => setAchievementDraft((current) => ({ ...current, description: event.target.value }))} placeholder="Remarks / description" />
                   </div>
-                  <button type="button" onClick={uploadAchievement} className="mt-4 flex h-10 items-center gap-2 rounded-xl bg-blue-500 px-4 text-sm font-semibold text-white hover:bg-blue-600">
-                    <Upload size={16} />
-                    Upload Achievement
+                  <button type="button" onClick={uploadAchievement} disabled={uploadingAchievement} className="mt-4 flex h-10 items-center gap-2 rounded-xl bg-blue-500 px-4 text-sm font-semibold text-white hover:bg-blue-600 disabled:cursor-not-allowed disabled:opacity-60">
+                    {uploadingAchievement ? <RefreshCw size={16} className="animate-spin" /> : <Upload size={16} />}
+                    {uploadingAchievement ? 'Uploading...' : 'Upload Achievement'}
                   </button>
                 </div>
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                  {selectedAchievements.length ? selectedAchievements.map((achievement) => (
+                  {selectedAchievements.length ? selectedAchievements.map((achievement) => {
+                    const teammates = getAchievementMembers(achievement).filter((member) => member.studentId !== (selectedStudent?.rollNumber || selectedStudent?.id))
+                    return (
                     <div key={achievement.id} className="rounded-2xl border border-slate-700 bg-slate-900/50 p-4">
                       <div className="flex items-start justify-between gap-3">
                         <div>
                           <p className="font-bold text-slate-100">{achievement.title}</p>
                           <p className="mt-1 text-sm text-slate-400">{achievement.date} | {achievement.description}</p>
-                          <p className="mt-1 text-xs text-slate-500">Uploaded by {achievement.uploadedBy} on {achievement.uploadDate}</p>
+                          <p className="mt-1 text-xs text-slate-500">Uploaded by {achievement.uploadedBy} (AY {achievement.academicYear})</p>
+                          {teammates.length > 0 && (
+                            <p className="mt-1 text-xs text-slate-500">Team with {teammates.map((member) => member.studentName).join(', ')}</p>
+                          )}
                         </div>
-                        <Badge label={achievement.category} type="violet" />
+                        <div className="flex flex-col items-end gap-1.5">
+                          <Badge label={achievement.level} type="violet" />
+                          <Badge label={achievement.category} type="neutral" />
+                        </div>
                       </div>
                       <p className="mt-3 flex items-center gap-2 text-xs font-semibold text-slate-500"><Lock size={13} /> Locked upload</p>
                     </div>
-                  )) : (
+                    )
+                  }) : (
                     <EmptyState icon={FileText} title="No achievements yet" subtitle="Achievements added here or in the Achievements page will appear in this profile." />
                   )}
                 </div>
@@ -2186,7 +2118,7 @@ export default function Students() {
                         </select>
                       </div>
                     ) : (
-                      <input className={inputClass(true)} type={key.includes('Date') ? 'date' : 'text'} value={studentDraft[key] || ''} onChange={(event) => updateDraft(key, event.target.value)} />
+                      <input className={inputClass(true)} type={key.toLowerCase().includes('date') ? 'date' : 'text'} value={studentDraft[key] || ''} onChange={(event) => updateDraft(key, event.target.value)} />
                     )}
                   </Field>
                   )

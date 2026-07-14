@@ -75,8 +75,8 @@ function aliasesForField(field = {}) {
     .filter(Boolean)
 }
 
-function buildFallbackColumnMapping(headers = [], importType = 'students') {
-  const fields = getImportFields(importType === 'teachers' ? 'teacher' : 'student')
+function buildFallbackColumnMapping(headers = [], importType = 'students', customFields = null) {
+  const fields = customFields || getImportFields(importType === 'teachers' ? 'teacher' : 'student')
   const mappings = headers.map((header) => {
     const normalizedHeader = normalizeSpreadsheetHeader(header)
     const matchedField = fields.find((field) => aliasesForField(field).some((alias) => (
@@ -99,7 +99,7 @@ function buildFallbackColumnMapping(headers = [], importType = 'students') {
   }, {})
 
   const mergeGroups = Object.entries(groupedTargets)
-    .filter(([targetField, sourceColumns]) => sourceColumns.length > 1 && ['fullAddress', 'address', 'qualifications'].includes(targetField))
+    .filter(([targetField, sourceColumns]) => !customFields && sourceColumns.length > 1 && ['fullAddress', 'address', 'qualifications'].includes(targetField))
     .map(([targetField, sourceColumns]) => ({
       targetField,
       sourceColumns,
@@ -124,7 +124,7 @@ function cleanGeminiJson(text = '') {
   return String(text).replace(/```json\n?/g, '').replace(/```\n?/g, '').trim()
 }
 
-export async function getColumnMapping(headers, sampleRows, importType, apiKey) {
+export async function getColumnMapping(headers, sampleRows, importType, apiKey, customFields = null) {
   const teacherFieldList = `
     employeeId, teacherName, gender, dateOfBirth, phone, email, address,
     subjects, assignedClasses, role, classTeacherOf, yearInchargeOf,
@@ -142,7 +142,9 @@ export async function getColumnMapping(headers, sampleRows, importType, apiKey) 
     healthRecord, admissionDate, academicFees, casteCategory
   `
 
-  const fieldList = importType === 'teachers' ? teacherFieldList : studentFieldList
+  const fieldList = customFields
+    ? customFields.map((field) => `${field.key} (${field.label})`).join(', ')
+    : importType === 'teachers' ? teacherFieldList : studentFieldList
 
   const prompt = `
 You are a data mapping assistant for an Indian school management system called ANSIRK.
@@ -195,7 +197,7 @@ Return ONLY valid JSON, no explanation text:
 
   const trimmedKey = String(apiKey || import.meta.env.VITE_GEMINI_API_KEY || '').trim()
   if (!trimmedKey) {
-    return buildFallbackColumnMapping(headers, importType)
+    return buildFallbackColumnMapping(headers, importType, customFields)
   }
 
   try {
@@ -224,7 +226,7 @@ Return ONLY valid JSON, no explanation text:
       throw new Error('Gemini returned an empty mapping response.')
     }
     const parsed = JSON.parse(cleanGeminiJson(text))
-    const fallback = buildFallbackColumnMapping(headers, importType)
+    const fallback = buildFallbackColumnMapping(headers, importType, customFields)
 
     return {
       importType,
@@ -243,7 +245,7 @@ Return ONLY valid JSON, no explanation text:
       mergeGroups: Array.isArray(parsed.mergeGroups) ? parsed.mergeGroups : fallback.mergeGroups,
     }
   } catch {
-    return buildFallbackColumnMapping(headers, importType)
+    return buildFallbackColumnMapping(headers, importType, customFields)
   }
 }
 
@@ -394,8 +396,8 @@ export function validateStudentRecord(record = {}, gradeFeeDefaults = {}) {
   return issues
 }
 
-export function getFieldCoverage(mappings = [], importType = 'students', filledCounts = {}, totalRows = 0) {
-  const fields = getImportFields(importType === 'teachers' ? 'teacher' : 'student')
+export function getFieldCoverage(mappings = [], importType = 'students', filledCounts = {}, totalRows = 0, customFields = null) {
+  const fields = customFields || getImportFields(importType === 'teachers' ? 'teacher' : 'student')
   return fields.map((field) => {
     const mapping = mappings.find((item) => item.targetField === field.key)
     return {

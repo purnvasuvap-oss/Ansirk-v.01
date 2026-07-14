@@ -4,10 +4,12 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDocs,
   onSnapshot,
   orderBy,
   query,
   serverTimestamp,
+  updateDoc,
   writeBatch,
 } from 'firebase/firestore'
 import {
@@ -20,6 +22,7 @@ import {
   KeyRound,
   Plus,
   ExternalLink,
+  RefreshCw,
   Trash2,
   Upload,
   X,
@@ -40,6 +43,7 @@ import {
   schoolsSeed,
   seedMissingSchools as seedMissingSchoolDocuments,
 } from '../../data/schoolsRepository'
+import { subscribeToPublications } from '../../data/publicationsRepository'
 import { firebaseDb } from '../../lib/firebase'
 import { inputClass } from '../../utils/uiClasses'
 
@@ -63,15 +67,6 @@ const syllabusTypes = ['CBSE', 'State Board', 'ICSE', 'IB', 'Other']
 const gradesFrom = ['Preschool', 'LKG', 'UKG', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10']
 const gradesTo = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']
 const languages = ['English', 'Hindi', 'Telugu', 'Tamil', 'Malayalam', 'Kannada', 'Marathi', 'Bhojpuri', 'Sanskrit']
-
-const publicationOptions = [
-  { id: 'pub-kg-ap-03', name: 'Kindergarten Publication 3', className: 'LKG', syllabus: 'State Board', state: 'Andhra Pradesh', language: 'Telugu', publisher: 'EduStart India' },
-  { id: 'pub-kg-ap-01', name: 'Kindergarten Publication 1', className: 'LKG', syllabus: 'State Board', state: 'Andhra Pradesh', language: 'Telugu', publisher: 'Little Learners' },
-  { id: 'pub-cbse-g6-kerala', name: 'CBSE Grade 6 Kerala Set', className: '6', syllabus: 'CBSE', state: 'Kerala', language: 'Malayalam', publisher: 'NCERT + Kerala Language Board' },
-  { id: 'pub-cbse-g7-telangana', name: 'NCERT Grade 7 Telangana Set', className: '7', syllabus: 'CBSE', state: 'Telangana', language: 'Telugu', publisher: 'NCERT' },
-  { id: 'pub-icse-g5-karnataka', name: 'Oxford ICSE Grade 5 Karnataka', className: '5', syllabus: 'ICSE', state: 'Karnataka', language: 'Kannada', publisher: 'Oxford University Press' },
-  { id: 'pub-cbse-g10-tamil', name: 'CBSE Grade 10 Tamil Nadu Set', className: '10', syllabus: 'CBSE', state: 'Tamil Nadu', language: 'Tamil', publisher: 'NCERT + Tamil Language Board' },
-]
 
 const defaultManagementLogins = [
   { id: 'admin', loginId: 'ADMIN' },
@@ -189,15 +184,16 @@ function updateClassSectionsMap(currentMap, className, count) {
   }
 }
 
-function matchingPublicationOptions(school, className) {
-  const matches = publicationOptions.filter((publication) => {
-    const classMatches = publication.className === className
-    const syllabusMatches = publication.syllabus === school.syllabus || publication.syllabus === 'General'
-    const stateMatches = publication.state === school.state
-    return classMatches && syllabusMatches && stateMatches
-  })
-
-  return matches.length ? matches : publicationOptions.filter((publication) => publication.className === className)
+// Publications are fetched live from the real Publications page (admin-dashboard's
+// Gemini extraction pipeline) rather than a fixed list, and narrowed to the exact class
+// being configured -- a Class 5 row should only ever offer Class 5 publications, a
+// Class 10 row only Class 10, etc. Publications don't carry a state field, so syllabus
+// is the only secondary narrowing signal; if that empties the list, fall back to every
+// publication for the class rather than showing nothing.
+function matchingPublicationOptions(publications, school, className) {
+  const forClass = publications.filter((publication) => publication.grade === className)
+  const matches = forClass.filter((publication) => !publication.syllabus || publication.syllabus === school.syllabus)
+  return matches.length ? matches : forClass
 }
 
 function badgeType(status) {
@@ -323,6 +319,12 @@ function firebaseErrorMessage(error) {
   return error?.message || 'School database action failed.'
 }
 
+function formatSyncTime(value) {
+  const date = value?.toDate ? value.toDate() : value ? new Date(value) : null
+  if (!date || Number.isNaN(date.getTime())) return ''
+  return date.toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true })
+}
+
 export default function Schools() {
   const { showToast } = useOutletContext()
   const [schools, setSchools] = useState([])
@@ -342,6 +344,16 @@ export default function Schools() {
   const [notice, setNotice] = useState('')
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [syncingSchoolId, setSyncingSchoolId] = useState(null)
+  const [publications, setPublications] = useState([])
+
+  useEffect(() => {
+    const unsubscribe = subscribeToPublications(
+      (docs) => setPublications(docs.map((documentSnapshot) => ({ id: documentSnapshot.id, ...documentSnapshot.data() }))),
+      () => setPublications([]),
+    )
+    return unsubscribe
+  }, [])
 
   useEffect(() => {
     let unsubscribe = () => {}
@@ -508,6 +520,27 @@ export default function Schools() {
       showToast(`${label} copied to clipboard.`, 'success')
     } catch {
       showToast(`Unable to copy ${label.toLowerCase()}.`, 'error')
+    }
+  }
+
+  // Normally kept in sync automatically whenever management-dashboard adds a student
+  // (see syncStudentCountToAdmin there). This is the manual fallback for the edge case
+  // where the stored count and the real roster have drifted -- recounts the actual
+  // students subcollection rather than trusting whatever number is currently stored.
+  const manualSyncStudentCount = async (school) => {
+    setSyncingSchoolId(school.id)
+    try {
+      const studentsSnapshot = await getDocs(collection(firebaseDb, 'schools', school.id, 'students'))
+      const count = studentsSnapshot.size
+      await updateDoc(doc(firebaseDb, SCHOOLS_COLLECTION, school.id), {
+        students: count,
+        lastStudentCountUpdate: serverTimestamp(),
+      })
+      showToast(`${school.name}: student count synced to ${count.toLocaleString('en-IN')}.`, 'success')
+    } catch (error) {
+      showToast(firebaseErrorMessage(error), 'error')
+    } finally {
+      setSyncingSchoolId(null)
     }
   }
 
@@ -715,7 +748,24 @@ export default function Schools() {
                   {school.location}, {school.state}
                   <p className="text-xs text-slate-500">{school.pincode || 'No pincode'}</p>
                 </td>
-                <td className="py-3 text-slate-300">{school.students.toLocaleString('en-IN')}</td>
+                <td className="py-3 text-slate-300">
+                  <div className="flex items-center gap-1.5">
+                    <span>{school.students.toLocaleString('en-IN')}</span>
+                    <button
+                      type="button"
+                      onClick={() => manualSyncStudentCount(school)}
+                      disabled={syncingSchoolId === school.id}
+                      className="flex h-6 w-6 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-700 hover:text-blue-300 disabled:opacity-50"
+                      aria-label={`Sync student count for ${school.name}`}
+                      title="Sync Now"
+                    >
+                      <RefreshCw size={13} className={syncingSchoolId === school.id ? 'animate-spin' : ''} />
+                    </button>
+                  </div>
+                  {school.lastStudentCountUpdate && (
+                    <p className="mt-0.5 text-[11px] text-slate-500">Synced {formatSyncTime(school.lastStudentCountUpdate)}</p>
+                  )}
+                </td>
                 <td className="py-3 text-slate-300">{school.syllabus}</td>
                 <td className="py-3 text-slate-300">
                   {school.gradeFrom} - {school.gradeTo}
@@ -963,8 +1013,8 @@ export default function Schools() {
             </div>
             <div className="space-y-4">
               {getClassesForSchool(form).map((className) => {
-                const options = matchingPublicationOptions(form, className)
-                const publications = form.classPublications?.[className] || ['']
+                const options = matchingPublicationOptions(publications, form, className)
+                const selectedPublications = form.classPublications?.[className] || ['']
                 const sectionCount = form.classSections?.[className] ?? form.sections
 
                 return (
@@ -1001,7 +1051,7 @@ export default function Schools() {
                       </div>
 
                       <div className="space-y-3">
-                        {publications.map((publicationName, publicationIndex) => (
+                        {selectedPublications.map((publicationName, publicationIndex) => (
                           <div key={`${className}-${publicationIndex}`} className="flex gap-2">
                             <select
                               className={inputClass(true)}
@@ -1015,7 +1065,7 @@ export default function Schools() {
                                 </option>
                               ))}
                             </select>
-                            {publications.length > 1 ? (
+                            {selectedPublications.length > 1 ? (
                               <button
                                 type="button"
                                 onClick={() => removeClassPublication(className, publicationIndex)}
@@ -1182,7 +1232,7 @@ export default function Schools() {
                 ['Contact', viewSchool.contact],
                 ['Location', `${viewSchool.location}, ${viewSchool.state}`],
                 ['Pincode', viewSchool.pincode || '-'],
-                ['Students', viewSchool.students.toLocaleString('en-IN')],
+                ['Students', `${viewSchool.students.toLocaleString('en-IN')}${viewSchool.lastStudentCountUpdate ? ` (synced ${formatSyncTime(viewSchool.lastStudentCountUpdate)})` : ''}`],
                 ['Management Logins', (viewSchool.managementAccounts || credentialPreview.managementAccounts).map((account) => account.loginId).join(' / ')],
                 ['Syllabus', viewSchool.syllabus],
                 ['Grades', `${viewSchool.gradeFrom} - ${viewSchool.gradeTo}`],

@@ -9,7 +9,6 @@ import {
   CheckCircle,
   GraduationCap,
   Image,
-  Languages,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -46,13 +45,10 @@ const toastStyles = {
   warning: 'border-amber-500/40 bg-amber-500/15 text-amber-100',
 }
 
-const languageOptions = ['English', 'Hindi', 'Telugu', 'Tamil', 'Malayalam', 'Kannada', 'Marathi', 'Bhojpuri', 'Sanskrit']
-
 export default function ManagementLayout({ session, onLogout }) {
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [darkMode, setDarkMode] = useState(true)
   const [toast, setToast] = useState(null)
-  const [language, setLanguage] = useState('English')
   const location = useLocation()
   const navigate = useNavigate()
   const school = session?.school || {
@@ -190,20 +186,6 @@ export default function ManagementLayout({ session, onLogout }) {
           </div>
 
           <div className="flex shrink-0 items-center gap-3">
-            <label className="hidden h-10 items-center gap-2 rounded-xl border border-slate-700 bg-slate-900/60 px-3 text-sm text-slate-300 md:flex">
-              <Languages size={16} className="text-slate-400" />
-              <select
-                className="bg-transparent text-sm font-semibold text-slate-200 outline-none"
-                value={language}
-                onChange={(event) => setLanguage(event.target.value)}
-              >
-                {languageOptions.map((option) => (
-                  <option key={option} className="bg-slate-800">
-                    {option}
-                  </option>
-                ))}
-              </select>
-            </label>
             <button
               type="button"
               onClick={() => setDarkMode((value) => !value)}
@@ -236,7 +218,7 @@ export default function ManagementLayout({ session, onLogout }) {
 
       <main className={`min-h-screen pt-20 transition-all duration-300 ${sidebarWidth}`}>
         <div className="px-4 py-6 lg:px-6">
-          <Outlet context={{ darkMode, language, setLanguage, session, school, user, showToast }} />
+          <Outlet context={{ darkMode, session, school, user, showToast }} />
         </div>
       </main>
 

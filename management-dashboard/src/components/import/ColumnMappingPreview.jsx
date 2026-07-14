@@ -50,6 +50,7 @@ const severityMeta = {
 
 export default function ColumnMappingPreview({
   importType,
+  fields: fieldsProp = null,
   mappings = [],
   mergeGroups = [],
   recordCount = 0,
@@ -64,7 +65,7 @@ export default function ColumnMappingPreview({
   importProgress = '',
   importSummary = null,
 }) {
-  const fields = getImportFields(importType === 'teachers' ? 'teacher' : 'student')
+  const fields = fieldsProp || getImportFields(importType === 'teachers' ? 'teacher' : 'student')
   const fieldOptions = fields.map((field) => ({ key: field.key, label: `${field.label} (${field.key})` }))
   const unmappedColumns = mappings.filter((mapping) => !mapping.targetField).map((mapping) => mapping.sourceColumn)
   const missingRequiredFields = fieldCoverage.filter((field) => field.required && !field.mapped)

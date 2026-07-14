@@ -16,6 +16,19 @@ export const defaultSchoolSettings = {
   hostelEnabled: false,
   gradeFeeDefaults: {},
   hostelFeeDefault: 0,
+  name: '',
+  owner: '',
+  contact: '',
+  location: '',
+  pincode: '',
+  state: '',
+  syllabus: '',
+  gradeFrom: 'LKG',
+  gradeTo: '10',
+  sections: 1,
+  language: 'English',
+  logoPreview: '',
+  customSubjects: [],
 }
 
 // Firestore document IDs can't contain "/" -- it's parsed as a path separator, so an ID
@@ -31,17 +44,31 @@ export function sanitizeIdSegment(value = '') {
     .replace(/^\.+$/, '')
 }
 
+// Profile fields use the exact same names as admin-dashboard's schoolsRepository.js
+// (buildSchoolPayload/emptySchool) on purpose -- both apps read and write the same
+// schools/{schoolId} document, so there is no separate "sync" step: an edit saved here
+// is the same edit admin-dashboard's Schools page sees on its next read, and vice versa.
+const PROFILE_FIELD_KEYS = ['name', 'owner', 'contact', 'location', 'pincode', 'state', 'syllabus', 'gradeFrom', 'gradeTo', 'language', 'logoPreview']
+
 export async function getSchoolSettings(schoolId) {
   if (!schoolId) return defaultSchoolSettings
 
   const snapshot = await getDoc(doc(firebaseDb, 'schools', schoolId))
   const data = snapshot.exists() ? snapshot.data() : {}
+  const profileFields = PROFILE_FIELD_KEYS.reduce((accumulator, key) => {
+    accumulator[key] = data[key] || defaultSchoolSettings[key]
+    return accumulator
+  }, {})
+
   return {
     ...defaultSchoolSettings,
     academicYear: data.academicYear || data.settings?.academicYear || defaultSchoolSettings.academicYear,
     hostelEnabled: Boolean(data.hostelEnabled ?? data.settings?.hostelEnabled ?? false),
     gradeFeeDefaults: data.gradeFeeDefaults || data.settings?.gradeFeeDefaults || defaultSchoolSettings.gradeFeeDefaults,
     hostelFeeDefault: Number(data.hostelFeeDefault ?? data.settings?.hostelFeeDefault ?? 0),
+    ...profileFields,
+    sections: Number(data.sections ?? defaultSchoolSettings.sections),
+    customSubjects: Array.isArray(data.customSubjects) ? data.customSubjects : defaultSchoolSettings.customSubjects,
   }
 }
 
@@ -54,6 +81,13 @@ export async function saveSchoolSettings(schoolId, settings = {}) {
   const gradeFeeDefaults = settings.gradeFeeDefaults || {}
   const hostelFeeDefault = Number(settings.hostelFeeDefault || 0)
 
+  const profileFields = {}
+  PROFILE_FIELD_KEYS.forEach((key) => {
+    if (settings[key] !== undefined) profileFields[key] = settings[key]
+  })
+  if (settings.sections !== undefined) profileFields.sections = Number(settings.sections)
+  if (settings.customSubjects !== undefined) profileFields.customSubjects = settings.customSubjects
+
   await setDoc(
     doc(firebaseDb, 'schools', schoolId),
     {
@@ -61,6 +95,7 @@ export async function saveSchoolSettings(schoolId, settings = {}) {
       hostelEnabled,
       gradeFeeDefaults,
       hostelFeeDefault,
+      ...profileFields,
       settings: {
         academicYear,
         hostelEnabled,
@@ -371,4 +406,35 @@ export async function convertStaffChildrenForTeacher(schoolId, employeeId) {
   )
 
   return affected.length
+}
+
+// Keeps schools/{schoolId}.students (the count admin-dashboard's Revenue and Schools
+// pages already read -- billing is students * collectionRatePerStudent, computed live
+// there) in sync with the real roster, instead of relying on someone manually updating
+// that number. Called after a student is added (single add or bulk import), never on
+// the critical path -- if this fails, the student is still saved; only the admin-side
+// count would lag until the next successful sync.
+export async function syncStudentCountToAdmin(schoolId) {
+  if (!schoolId) return
+
+  try {
+    const studentsSnapshot = await getDocs(collection(firebaseDb, 'schools', schoolId, 'students'))
+    const actualCount = studentsSnapshot.size
+
+    const schoolRef = doc(firebaseDb, 'schools', schoolId)
+    const schoolSnapshot = await getDoc(schoolRef)
+    if (!schoolSnapshot.exists()) return
+
+    const previousCount = Number(schoolSnapshot.data().students || 0)
+    if (actualCount === previousCount) return
+
+    await ensureFirebaseAuthReady()
+    await updateDoc(schoolRef, {
+      students: actualCount,
+      lastStudentCountUpdate: serverTimestamp(),
+    })
+  } catch (error) {
+    // Secondary sync -- never block or surface errors on the student add/import flow.
+    console.error('syncStudentCountToAdmin error:', error)
+  }
 }

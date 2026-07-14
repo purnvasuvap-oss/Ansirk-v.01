@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { doc, serverTimestamp, updateDoc } from 'firebase/firestore'
+import { arrayUnion, doc, increment, serverTimestamp, updateDoc } from 'firebase/firestore'
 import { useOutletContext } from 'react-router-dom'
 import {
   CheckCircle,
@@ -58,6 +58,7 @@ function today() {
 function badgeType(status) {
   if (status === 'Paid') return 'success'
   if (status === 'Pending') return 'warning'
+  if (status === 'Unpaid') return 'danger'
   if (status === 'Inactive') return 'danger'
   return 'neutral'
 }
@@ -79,9 +80,16 @@ function shortSchoolName(name = '') {
     .slice(0, 14)
 }
 
-function revenueStatusForSchool(school) {
-  if (school.status === 'Inactive') return 'Inactive'
-  return school.revenue?.paymentStatus || (school.status === 'Active' ? 'Paid' : 'Pending')
+// Status is derived live from amounts (not just trusted from a manually-set field) so
+// the badge always matches reality even right after a payment is recorded: nothing
+// received yet -> Unpaid, partially received -> Pending, fully covered -> Paid.
+// Inactive stays a manual override for schools that are closed/off-boarded regardless
+// of payment state.
+function revenueStatusForSchool(school, paidAmount, pendingAmount) {
+  if (school.status === 'Inactive' || school.revenue?.paymentStatus === 'Inactive') return 'Inactive'
+  if (paidAmount <= 0) return 'Unpaid'
+  if (pendingAmount > 0) return 'Pending'
+  return 'Paid'
 }
 
 function schoolStatusForRevenue(status) {
@@ -99,12 +107,13 @@ function buildRevenueRows(schools, settings) {
     const grossCollection = students * collectionRatePerStudent
     const ansirkShare = students * ansirkSharePerStudent
     const marketingShare = Math.max(grossCollection - ansirkShare, 0)
-    const paymentStatus = revenueStatusForSchool(school)
     const paidAmount = revenue.paidAmount !== undefined
       ? Number(revenue.paidAmount || 0)
-      : paymentStatus === 'Paid'
+      : revenue.paymentStatus === 'Paid'
         ? grossCollection
         : 0
+    const pendingAmount = Math.max(grossCollection - paidAmount, 0)
+    const paymentStatus = revenueStatusForSchool(school, paidAmount, pendingAmount)
 
     return {
       id: school.id,
@@ -121,7 +130,7 @@ function buildRevenueRows(schools, settings) {
       ansirkShare,
       marketingShare,
       paidAmount,
-      pendingAmount: Math.max(grossCollection - paidAmount, 0),
+      pendingAmount,
       paymentStatus,
       lastPayment: revenue.lastPayment || (paymentStatus === 'Paid' ? school.joined : 'Never'),
       nextDue: revenue.nextDue || '',
@@ -144,7 +153,8 @@ export default function Revenue() {
   const [statusFilter, setStatusFilter] = useState('All')
   const [editingRow, setEditingRow] = useState(null)
   const [draft, setDraft] = useState(null)
-  const [markPaidRow, setMarkPaidRow] = useState(null)
+  const [paymentRow, setPaymentRow] = useState(null)
+  const [paymentDraft, setPaymentDraft] = useState(null)
   const [invoiceRow, setInvoiceRow] = useState(null)
   const [reminderRow, setReminderRow] = useState(null)
   const [reminderMessage, setReminderMessage] = useState('')
@@ -302,38 +312,58 @@ export default function Revenue() {
     }
   }
 
-  const openMarkPaid = (row) => {
-    setMarkPaidRow(row)
+  const openPayment = (row) => {
+    setPaymentRow(row)
+    setPaymentDraft({
+      amount: row.pendingAmount || 0,
+      date: today(),
+      method: 'Bank Transfer',
+      notes: '',
+    })
   }
 
-  const confirmPaid = async () => {
-    if (!databaseReady || !markPaidRow) {
+  const confirmPayment = async () => {
+    if (!databaseReady || !paymentRow || !paymentDraft) {
       showToast(databaseError || 'Firebase revenue database is not ready yet.', 'error')
       return
     }
 
+    const amountReceived = Number(paymentDraft.amount || 0)
+    if (amountReceived <= 0) {
+      showToast('Enter an amount greater than zero.', 'warning')
+      return
+    }
+
+    const newPaidAmount = paymentRow.paidAmount + amountReceived
+    const newPending = Math.max(paymentRow.grossCollection - newPaidAmount, 0)
+    // paymentStatus is also recomputed live from amounts on every read (see
+    // revenueStatusForSchool) -- writing it here too just keeps anything that reads it
+    // directly (e.g. school.status) in sync without waiting for the next snapshot.
+    const newStatus = newPending > 0 ? 'Pending' : 'Paid'
+
     setSaving(true)
     try {
-      await updateDoc(doc(firebaseDb, SCHOOLS_COLLECTION, markPaidRow.schoolId), {
-        collectionRatePerStudent: markPaidRow.collectionRatePerStudent,
-        status: 'Active',
-        revenue: {
-          academicYear: markPaidRow.academicYear,
-          collectionRatePerStudent: markPaidRow.collectionRatePerStudent,
-          paidAmount: markPaidRow.grossCollection,
-          paymentStatus: 'Paid',
-          lastPayment: today(),
-          nextDue: '',
-          paymentMethod: 'Bank Transfer',
-          reference: markPaidRow.reference || '',
-          notes: markPaidRow.notes || '',
-          invoices: markPaidRow.invoices + 1,
-          updatedAt: serverTimestamp(),
-        },
+      await updateDoc(doc(firebaseDb, SCHOOLS_COLLECTION, paymentRow.schoolId), {
+        status: newStatus === 'Paid' ? 'Active' : paymentRow.originalSchool.status,
+        'revenue.paidAmount': increment(amountReceived),
+        'revenue.paymentStatus': newStatus,
+        'revenue.lastPayment': paymentDraft.date,
+        // serverTimestamp() cannot be used inside an array element -- Firestore rejects
+        // it there, so each payment's own timestamp is a plain client Date instead.
+        'revenue.payments': arrayUnion({
+          amount: amountReceived,
+          date: paymentDraft.date,
+          method: paymentDraft.method,
+          notes: paymentDraft.notes || '',
+          recordedAt: new Date().toISOString(),
+          recordedBy: 'Admin',
+        }),
+        'revenue.invoices': increment(1),
         updatedAt: serverTimestamp(),
       })
-      showToast(`${markPaidRow.schoolName} marked as paid and active`, 'success')
-      setMarkPaidRow(null)
+      showToast(`Payment of ${currency(amountReceived)} recorded for ${paymentRow.schoolName}.`, 'success')
+      setPaymentRow(null)
+      setPaymentDraft(null)
     } catch (error) {
       showToast(firebaseErrorMessage(error), 'error')
     } finally {
@@ -421,7 +451,7 @@ export default function Revenue() {
 
       <FilterBar>
         <div className="flex shrink-0 flex-nowrap gap-2 overflow-x-auto pb-1">
-          {['All', 'Paid', 'Pending', 'Inactive'].map((status) => (
+          {['All', 'Paid', 'Pending', 'Unpaid', 'Inactive'].map((status) => (
             <button
               key={status}
               type="button"
@@ -464,9 +494,9 @@ export default function Revenue() {
                       Edit
                     </button>
                     {row.paymentStatus !== 'Paid' && row.paymentStatus !== 'Inactive' && (
-                      <button type="button" onClick={() => openMarkPaid(row)} className="flex h-9 items-center gap-2 rounded-xl border border-emerald-500/40 px-3 text-sm font-semibold text-emerald-300 hover:bg-emerald-500/10">
+                      <button type="button" onClick={() => openPayment(row)} className="flex h-9 items-center gap-2 rounded-xl border border-emerald-500/40 px-3 text-sm font-semibold text-emerald-300 hover:bg-emerald-500/10">
                         <CheckCircle size={15} />
-                        Mark Paid
+                        Mark Payment
                       </button>
                     )}
                     <button type="button" onClick={() => setInvoiceRow(row)} className="flex h-9 items-center gap-2 rounded-xl border border-slate-600 px-3 text-sm font-semibold text-slate-300 hover:bg-slate-700">
@@ -552,29 +582,41 @@ export default function Revenue() {
         )}
       </Modal>
 
-      <Modal isOpen={Boolean(markPaidRow)} onClose={() => setMarkPaidRow(null)} title="Mark as Paid" size="md">
-        {markPaidRow && (
+      <Modal isOpen={Boolean(paymentRow)} onClose={() => { setPaymentRow(null); setPaymentDraft(null) }} title="Mark Payment" size="md">
+        {paymentRow && paymentDraft && (
           <>
             <div className="mb-5 rounded-2xl border border-slate-700 bg-slate-900/50 p-4">
-              <p className="font-bold text-slate-100">{markPaidRow.schoolName}</p>
+              <p className="font-bold text-slate-100">{paymentRow.schoolName}</p>
               <p className="mt-1 text-sm text-slate-400">
-                This will mark the school active and store total received amount as {currency(markPaidRow.grossCollection)}.
+                Total due {currency(paymentRow.grossCollection)}, already paid {currency(paymentRow.paidAmount)}, pending {currency(paymentRow.pendingAmount)}.
               </p>
             </div>
-            <div className="grid grid-cols-1 gap-3 text-sm">
-              <div className="rounded-xl bg-slate-900/60 p-3">
-                <p className="text-slate-500">Ansirk Share</p>
-                <p className="mt-1 font-bold text-emerald-300">{currency(markPaidRow.ansirkShare)}</p>
-              </div>
-              <div className="rounded-xl bg-slate-900/60 p-3">
-                <p className="text-slate-500">Marketing Share</p>
-                <p className="mt-1 font-bold text-violet-300">{currency(markPaidRow.marketingShare)}</p>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <Field label="Amount Received">
+                <input type="number" min="0" className={inputClass(true)} value={paymentDraft.amount} onChange={(event) => setPaymentDraft((current) => ({ ...current, amount: event.target.value }))} />
+              </Field>
+              <Field label="Payment Date">
+                <input type="date" className={inputClass(true)} value={paymentDraft.date} onChange={(event) => setPaymentDraft((current) => ({ ...current, date: event.target.value }))} />
+              </Field>
+              <Field label="Payment Method">
+                <select className={inputClass(true)} value={paymentDraft.method} onChange={(event) => setPaymentDraft((current) => ({ ...current, method: event.target.value }))}>
+                  <option>Cash</option>
+                  <option>Bank Transfer</option>
+                  <option>Cheque</option>
+                  <option>UPI</option>
+                  <option>Other</option>
+                </select>
+              </Field>
+              <div className="md:col-span-2">
+                <Field label="Notes (optional)">
+                  <textarea className={`${inputClass(true)} min-h-20 py-3`} value={paymentDraft.notes} onChange={(event) => setPaymentDraft((current) => ({ ...current, notes: event.target.value }))} />
+                </Field>
               </div>
             </div>
             <div className="mt-6 flex justify-end gap-3 border-t border-slate-700 pt-4">
-              <button type="button" onClick={() => setMarkPaidRow(null)} className="h-10 rounded-xl border border-slate-600 px-4 text-sm font-semibold text-slate-300 hover:bg-slate-700">Cancel</button>
-              <button type="button" onClick={confirmPaid} disabled={saving} className="h-10 rounded-xl bg-emerald-500 px-4 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60">
-                {saving ? 'Saving...' : 'Confirm Paid'}
+              <button type="button" onClick={() => { setPaymentRow(null); setPaymentDraft(null) }} className="h-10 rounded-xl border border-slate-600 px-4 text-sm font-semibold text-slate-300 hover:bg-slate-700">Cancel</button>
+              <button type="button" onClick={confirmPayment} disabled={saving} className="h-10 rounded-xl bg-emerald-500 px-4 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60">
+                {saving ? 'Saving...' : 'Save Payment'}
               </button>
             </div>
           </>
