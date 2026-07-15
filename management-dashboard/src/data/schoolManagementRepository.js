@@ -408,12 +408,12 @@ export async function convertStaffChildrenForTeacher(schoolId, employeeId) {
   return affected.length
 }
 
-// Keeps schools/{schoolId}.students (the live roster count) in sync with the real
-// roster. Revenue keeps its separate admin-set `contractedStudents` allowance and
-// bills the higher of the allowance or this live count, so a smaller roster never
-// reduces the contracted charge while extra students are charged automatically.
-// Called after a student is added (single add or bulk import), never on the critical
-// path -- if this fails, the student is still saved; only the admin-side count lags.
+// Keeps schools/{schoolId}.students (the count admin-dashboard's Revenue and Schools
+// pages already read -- billing is students * collectionRatePerStudent, computed live
+// there) in sync with the real roster, instead of relying on someone manually updating
+// that number. Called after a student is added (single add or bulk import), never on
+// the critical path -- if this fails, the student is still saved; only the admin-side
+// count would lag until the next successful sync.
 export async function syncStudentCountToAdmin(schoolId) {
   if (!schoolId) return
 
@@ -425,17 +425,12 @@ export async function syncStudentCountToAdmin(schoolId) {
     const schoolSnapshot = await getDoc(schoolRef)
     if (!schoolSnapshot.exists()) return
 
-    const currentSchool = schoolSnapshot.data()
-    const previousCount = Number(currentSchool.students || 0)
-    const needsAllowanceMigration = currentSchool.contractedStudents === undefined
-    if (actualCount === previousCount && !needsAllowanceMigration) return
+    const previousCount = Number(schoolSnapshot.data().students || 0)
+    if (actualCount === previousCount) return
 
     await ensureFirebaseAuthReady()
     await updateDoc(schoolRef, {
       students: actualCount,
-      // Existing schools predate this field. Preserve their last admin-set count
-      // as the allowance before replacing students with the live roster total.
-      ...(needsAllowanceMigration ? { contractedStudents: previousCount } : {}),
       lastStudentCountUpdate: serverTimestamp(),
     })
   } catch (error) {

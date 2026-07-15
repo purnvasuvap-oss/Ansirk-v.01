@@ -48,127 +48,62 @@ button:disabled {
   background: #475569;
 }
 
-/* ── Light theme ───────────────────────────────────────────────
-   Complete set of overrides so every Tailwind slate class used
-   in the dashboard renders a light background / border / text
-   when the parent carries .theme-light.                        */
-
-.theme-light {
-  color-scheme: light;
+.theme-light .bg-slate-950\/75 {
+  background: rgb(15 23 42 / 0.35);
 }
 
-/* background – slate‑950 variants (darkest, used sparingly) */
-.theme-light .bg-slate-950,
-.theme-light .bg-slate-950\/60 { background: rgb(241 245 249 / 0.92); }
-.theme-light .bg-slate-950\/75 { background: rgb(15 23 42 / 0.35); }
-.theme-light .bg-slate-950\/80 { background: rgb(241 245 249 / 0.95); }
-.theme-light .bg-slate-950\/70 { background: rgb(241 245 249 / 0.92); }
-.theme-light .bg-slate-950\/50 { background: rgb(241 245 249 / 0.85); }
-.theme-light .bg-slate-950\/40 { background: rgb(241 245 249 / 0.75); }
-.theme-light .bg-slate-950\/30 { background: rgb(241 245 249 / 0.60); }
-.theme-light .bg-slate-950\/0  { background: transparent; }
-
-/* background – slate‑900 variants
-   NOTE: .theme-light is applied on the SAME div as bg-slate-900/text-slate-100
-   in ManagementLayout.jsx (the root shell wrapper), not just as an ancestor of
-   them. A plain descendant selector (.theme-light .bg-slate-900) never matches
-   that case, so we also need the compound "no space" selector below or the
-   whole page background stays dark navy even after switching to light mode. */
 .theme-light .bg-slate-900,
-.theme-light.bg-slate-900,
-.theme-light .bg-slate-900\/40,
 .theme-light .bg-slate-900\/50,
 .theme-light .bg-slate-900\/60,
-.theme-light .bg-slate-900\/70,
-.theme-light .bg-slate-900\/95 { background: #f8fafc; }
+.theme-light .bg-slate-900\/70 {
+  background: #f8fafc;
+}
 
-/* background – slate‑800 variants */
 .theme-light .bg-slate-800,
 .theme-light .bg-slate-800\/40,
 .theme-light .bg-slate-800\/60,
-.theme-light .bg-slate-800\/70,
-.theme-light .bg-slate-800\/95 { background: #ffffff; }
+.theme-light .bg-slate-800\/95 {
+  background: #ffffff;
+}
 
-/* gradient "to" stops used in stat cards */
-.theme-light .to-slate-800 { --tw-gradient-to: #ffffff; }
-
-/* background – slate‑900 low-opacity variants (unmapped-row cards, break periods) */
-.theme-light .bg-slate-900\/20,
-.theme-light .bg-slate-900\/30 { background: rgb(241 245 249 / 0.6); }
-
-/* background – slate‑700 variants (and hover) */
 .theme-light .bg-slate-700,
-.theme-light .bg-slate-700\/50,
-.theme-light .bg-slate-700\/70,
-.theme-light .hover\:bg-slate-700:hover,
-.theme-light .hover\:bg-slate-700\/60:hover,
-.theme-light .hover\:bg-slate-700\/70:hover { background: #f1f5f9; }
+.theme-light .hover\:bg-slate-700:hover {
+  background: #f1f5f9;
+}
 
-/* background – slate‑600 base (disabled buttons) and hover (lightest grey) */
-.theme-light .bg-slate-600,
-.theme-light .hover\:bg-slate-600:hover { background: #e2e8f0; }
+.theme-light .hover\:bg-slate-600:hover {
+  background: #e2e8f0;
+}
 
-/* background – slate‑800 hover (used in dropdowns / actions) */
-.theme-light .hover\:bg-slate-800:hover { background: #e2e8f0; }
-
-/* background – slate‑900 hover (used in sidebar trees) */
-.theme-light .hover\:bg-slate-900:hover { background: #f1f5f9; }
-
-/* background – blue‑500 hover with opacity (login page) */
-.theme-light .hover\:bg-blue-500\/10:hover { background: rgb(59 130 246 / 0.1); }
-
-/* background – red‑500 hover with opacity (delete actions) */
-.theme-light .hover\:bg-red-500\/10:hover { background: rgb(239 68 68 / 0.1); }
-
-/* background – slate‑950 hover with opacity (video overlay) */
-.theme-light .hover\:bg-slate-950\/30:hover { background: rgb(241 245 249 / 0.6); }
-
-/* border – slate variants */
-.theme-light .border-slate-800,
 .theme-light .border-slate-700,
-.theme-light .border-slate-700\/60,
-.theme-light .border-slate-600 { border-color: #e2e8f0; }
+.theme-light .border-slate-600 {
+  border-color: #e2e8f0;
+}
 
-/* border – hover (login option cards) */
-.theme-light .hover\:border-slate-500:hover { border-color: #94a3b8; }
-
-/* ring – used for notification badges */
-.theme-light .ring-slate-800 { --tw-ring-color: #e2e8f0; }
-
-/* shadows – used on login cards & popups */
-.theme-light .shadow-slate-950\/50,
-.theme-light .shadow-slate-950\/40 { box-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.08); }
-.theme-light .shadow-slate-950\/30,
-.theme-light .shadow-slate-950\/20 { box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.06); }
-
-/* gradient "from" stop – neutral stat-card variant */
-.theme-light .from-slate-500\/20 { --tw-gradient-from: rgb(100 116 139 / 0.12); }
-
-/* text – slate (light shades → dark text, dark shades → mid text)
-   .theme-light.text-slate-100 handles the root shell div where theme-light and
-   text-slate-100 are the same element (see bg-slate-900 note above). */
 .theme-light .text-slate-100,
-.theme-light.text-slate-100,
-.theme-light .text-slate-200 { color: #0f172a; }
+.theme-light .text-slate-200 {
+  color: #0f172a;
+}
+
 .theme-light .text-slate-300,
-.theme-light .text-slate-400 { color: #475569; }
-.theme-light .text-slate-500,
-.theme-light .text-slate-600 { color: #64748b; }
+.theme-light .text-slate-400 {
+  color: #475569;
+}
 
-/* hover text – icon buttons across SearchBar and layout chrome */
-.theme-light .hover\:text-slate-100:hover,
-.theme-light .hover\:text-slate-200:hover { color: #0f172a; }
+.theme-light .text-slate-500 {
+  color: #64748b;
+}
 
-/* form elements */
 .theme-light input,
 .theme-light select,
-.theme-light textarea { color: #0f172a; }
-.theme-light input::placeholder,
-.theme-light textarea::placeholder { color: #64748b; }
+.theme-light textarea {
+  color: #0f172a;
+}
 
-/* scrollbar */
-.theme-light ::-webkit-scrollbar-track { background: #f8fafc; }
-.theme-light ::-webkit-scrollbar-thumb { background: #cbd5e1; }
+.theme-light input::placeholder,
+.theme-light textarea::placeholder {
+  color: #64748b;
+}
 
 @media print {
   body * {

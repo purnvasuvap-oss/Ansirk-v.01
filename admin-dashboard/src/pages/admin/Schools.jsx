@@ -51,7 +51,6 @@ const SCHOOLS_COLLECTION = 'schools'
 
 const schoolsData = schoolsSeed.map((school) => ({
   ...school,
-  contractedStudents: Number(school.contractedStudents ?? school.students ?? 0),
   ...createSchoolManagementCredentials(school, schoolsSeed),
 }))
 
@@ -104,7 +103,6 @@ const emptySchool = {
   pincode: '',
   state: 'Telangana',
   students: 0,
-  contractedStudents: 0,
   collectionRatePerStudent: DEFAULT_COLLECTION_RATE_PER_STUDENT,
   syllabus: 'CBSE',
   gradeFrom: 'LKG',
@@ -246,7 +244,6 @@ function normalizeSchoolDocument(documentSnapshot) {
     id: documentSnapshot.id,
     pincode: String(data.pincode || ''),
     students: Number(data.students || 0),
-    contractedStudents: Number(data.contractedStudents ?? data.students ?? 0),
     collectionRatePerStudent: normalizeCollectionRate(data),
     sections: Number(data.sections || 0),
     customSubjects: Array.isArray(data.customSubjects) ? data.customSubjects : [],
@@ -278,7 +275,6 @@ function buildSchoolPayload(school, extra = {}) {
     pincode: String(school.pincode || '').trim(),
     state: school.state,
     students: Number(school.students || 0),
-    contractedStudents: Number(school.contractedStudents ?? school.students ?? 0),
     collectionRatePerStudent: normalizeCollectionRate(school),
     syllabus: school.syllabus,
     gradeFrom: school.gradeFrom,
@@ -538,9 +534,6 @@ export default function Schools() {
       const count = studentsSnapshot.size
       await updateDoc(doc(firebaseDb, SCHOOLS_COLLECTION, school.id), {
         students: count,
-        // Always include the allowance: normalized legacy schools expose their
-        // previous admin-set `students` value here, so a first manual sync keeps it.
-        contractedStudents: Number(school.contractedStudents || 0),
         lastStudentCountUpdate: serverTimestamp(),
       })
       showToast(`${school.name}: student count synced to ${count.toLocaleString('en-IN')}.`, 'success')
@@ -562,8 +555,8 @@ export default function Schools() {
       return
     }
 
-    if (Number(form.contractedStudents) < 0) {
-      setNotice('Contracted student allowance cannot be negative.')
+    if (Number(form.students) < 0) {
+      setNotice('Number of students cannot be negative.')
       return
     }
 
@@ -757,7 +750,7 @@ export default function Schools() {
                 </td>
                 <td className="py-3 text-slate-300">
                   <div className="flex items-center gap-1.5">
-                  <span>{school.students.toLocaleString('en-IN')} live</span>
+                    <span>{school.students.toLocaleString('en-IN')}</span>
                     <button
                       type="button"
                       onClick={() => manualSyncStudentCount(school)}
@@ -772,7 +765,6 @@ export default function Schools() {
                   {school.lastStudentCountUpdate && (
                     <p className="mt-0.5 text-[11px] text-slate-500">Synced {formatSyncTime(school.lastStudentCountUpdate)}</p>
                   )}
-                  <p className="mt-0.5 text-[11px] text-slate-500">Allowance {school.contractedStudents.toLocaleString('en-IN')}</p>
                 </td>
                 <td className="py-3 text-slate-300">{school.syllabus}</td>
                 <td className="py-3 text-slate-300">
@@ -845,13 +837,13 @@ export default function Schools() {
                   ))}
                 </select>
               </Field>
-              <Field label="Contracted Student Allowance">
+              <Field label="Number of Students">
                 <input
                   type="number"
                   min="0"
                   className={inputClass(true)}
-                  value={form.contractedStudents}
-                  onChange={(event) => updateForm('contractedStudents', Number(event.target.value))}
+                  value={form.students}
+                  onChange={(event) => updateForm('students', Number(event.target.value))}
                 />
               </Field>
               <Field label="Yearly Collection per Student">
@@ -1240,8 +1232,7 @@ export default function Schools() {
                 ['Contact', viewSchool.contact],
                 ['Location', `${viewSchool.location}, ${viewSchool.state}`],
                 ['Pincode', viewSchool.pincode || '-'],
-                ['Live Students', `${viewSchool.students.toLocaleString('en-IN')}${viewSchool.lastStudentCountUpdate ? ` (synced ${formatSyncTime(viewSchool.lastStudentCountUpdate)})` : ''}`],
-                ['Contracted Allowance', viewSchool.contractedStudents.toLocaleString('en-IN')],
+                ['Students', `${viewSchool.students.toLocaleString('en-IN')}${viewSchool.lastStudentCountUpdate ? ` (synced ${formatSyncTime(viewSchool.lastStudentCountUpdate)})` : ''}`],
                 ['Management Logins', (viewSchool.managementAccounts || credentialPreview.managementAccounts).map((account) => account.loginId).join(' / ')],
                 ['Syllabus', viewSchool.syllabus],
                 ['Grades', `${viewSchool.gradeFrom} - ${viewSchool.gradeTo}`],

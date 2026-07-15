@@ -1450,7 +1450,6 @@ export default function Students() {
     try {
       await deleteAllStudents(schoolId, (done, total) => setDeleteAllProgress({ done, total }))
       setStudents([])
-      syncStudentCountToAdmin(schoolId).catch(console.error)
       showToast('All student records have been deleted.', 'success')
       setDeleteAllOpen(false)
     } catch (error) {

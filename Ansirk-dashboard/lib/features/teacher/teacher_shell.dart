@@ -28,7 +28,6 @@ class TeacherShell extends StatefulWidget {
 
 class _TeacherShellState extends State<TeacherShell> {
   int _selectedIndex = 0;
-  bool _darkMode = false;
 
   late final List<_TeacherNavItem> _items = _buildItems();
 
@@ -129,48 +128,11 @@ class _TeacherShellState extends State<TeacherShell> {
     );
   }
 
-  ThemeData _teacherTheme(bool darkMode) {
-    final base = darkMode ? ThemeData.dark() : ThemeData.light();
-    return base.copyWith(
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: AnsirkColors.success,
-        brightness: darkMode ? Brightness.dark : Brightness.light,
-      ),
-      scaffoldBackgroundColor: darkMode
-          ? const Color(0xFF0F172A)
-          : AnsirkColors.background,
-      appBarTheme: AppBarTheme(
-        backgroundColor: darkMode
-            ? const Color(0xFF111827)
-            : AnsirkColors.background,
-        foregroundColor: darkMode ? Colors.white : AnsirkColors.textPrimary,
-        elevation: 0,
-      ),
-      cardTheme: CardThemeData(
-        color: darkMode ? const Color(0xFF1E293B) : AnsirkColors.surface,
-        elevation: 0,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(
-            color: darkMode ? const Color(0xFF334155) : AnsirkColors.border,
-          ),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final selectedItem = _items[_selectedIndex];
     final isDesktop = MediaQuery.of(context).size.width >= 768;
 
-    return Theme(
-      data: _teacherTheme(_darkMode),
-      child: _buildContent(selectedItem, isDesktop),
-    );
-  }
-
-  Widget _buildContent(_TeacherNavItem selectedItem, bool isDesktop) {
     if (isDesktop) {
       return Scaffold(
         body: Row(
@@ -179,9 +141,7 @@ class _TeacherShellState extends State<TeacherShell> {
               teacher: widget.teacher,
               items: _items,
               selectedIndex: _selectedIndex,
-              darkMode: _darkMode,
               onSelected: (index) => setState(() => _selectedIndex = index),
-              onToggleTheme: () => setState(() => _darkMode = !_darkMode),
               onLogout: _logout,
             ),
             Expanded(
@@ -190,8 +150,6 @@ class _TeacherShellState extends State<TeacherShell> {
                   _TeacherDesktopHeader(
                     title: selectedItem.label,
                     teacher: widget.teacher,
-                    darkMode: _darkMode,
-                    onToggleTheme: () => setState(() => _darkMode = !_darkMode),
                     onLogout: _logout,
                   ),
                   Expanded(
@@ -209,9 +167,6 @@ class _TeacherShellState extends State<TeacherShell> {
     }
 
     return Scaffold(
-      backgroundColor: _darkMode
-          ? const Color(0xFF0F172A)
-          : AnsirkColors.background,
       appBar: AppBar(
         titleSpacing: 16,
         title: Column(
@@ -232,15 +187,6 @@ class _TeacherShellState extends State<TeacherShell> {
           ],
         ),
         actions: [
-          IconButton(
-            tooltip: _darkMode ? 'Light mode' : 'Dark mode',
-            onPressed: () => setState(() => _darkMode = !_darkMode),
-            icon: Icon(
-              _darkMode
-                  ? Icons.light_mode_outlined
-                  : Icons.dark_mode_outlined,
-            ),
-          ),
           Padding(
             padding: const EdgeInsets.only(right: 8),
             child: IconButton(
@@ -364,18 +310,14 @@ class _TeacherSidebar extends StatelessWidget {
   final Teacher teacher;
   final List<_TeacherNavItem> items;
   final int selectedIndex;
-  final bool darkMode;
   final ValueChanged<int> onSelected;
-  final VoidCallback onToggleTheme;
   final VoidCallback onLogout;
 
   const _TeacherSidebar({
     required this.teacher,
     required this.items,
     required this.selectedIndex,
-    required this.darkMode,
     required this.onSelected,
-    required this.onToggleTheme,
     required this.onLogout,
   });
 
@@ -383,7 +325,7 @@ class _TeacherSidebar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: 268,
-      color: darkMode ? const Color(0xFF111827) : AnsirkColors.surface,
+      color: AnsirkColors.surface,
       child: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -393,10 +335,10 @@ class _TeacherSidebar extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
+                  const Text(
                     'Ansirk',
                     style: TextStyle(
-                      color: darkMode ? Colors.white : AnsirkColors.textPrimary,
+                      color: AnsirkColors.textPrimary,
                       fontSize: 24,
                       fontWeight: FontWeight.w900,
                     ),
@@ -406,8 +348,8 @@ class _TeacherSidebar extends StatelessWidget {
                     '${teacher.name} - ${teacherRoleLabel(teacher.role)}',
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: darkMode ? const Color(0xFF94A3B8) : AnsirkColors.textSecondary,
+                    style: const TextStyle(
+                      color: AnsirkColors.textSecondary,
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
                     ),
@@ -447,7 +389,7 @@ class _TeacherSidebar extends StatelessWidget {
                             item.icon,
                             color: selected
                                 ? AnsirkColors.primary
-                                : (darkMode ? const Color(0xFF94A3B8) : AnsirkColors.textMuted),
+                                : AnsirkColors.textMuted,
                             size: 21,
                           ),
                           const SizedBox(width: 12),
@@ -458,8 +400,8 @@ class _TeacherSidebar extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 color: selected
-                                    ? (darkMode ? Colors.white : AnsirkColors.textPrimary)
-                                    : (darkMode ? const Color(0xFFCBD5E1) : AnsirkColors.textSecondary),
+                                    ? AnsirkColors.textPrimary
+                                    : AnsirkColors.textSecondary,
                                 fontWeight: selected
                                     ? FontWeight.w800
                                     : FontWeight.w600,
@@ -476,29 +418,13 @@ class _TeacherSidebar extends StatelessWidget {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 12, 12, 18),
-              child: Column(
-                children: [
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      onPressed: onToggleTheme,
-                      icon: Icon(
-                        darkMode ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
-                        size: 18,
-                      ),
-                      label: Text(darkMode ? 'Light Mode' : 'Dark Mode'),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      onPressed: onLogout,
-                      icon: const Icon(Icons.logout_rounded, size: 18),
-                      label: const Text('Logout'),
-                    ),
-                  ),
-                ],
+              child: SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: onLogout,
+                  icon: const Icon(Icons.logout_rounded, size: 18),
+                  label: const Text('Logout'),
+                ),
               ),
             ),
           ],
@@ -511,15 +437,11 @@ class _TeacherSidebar extends StatelessWidget {
 class _TeacherDesktopHeader extends StatelessWidget {
   final String title;
   final Teacher teacher;
-  final bool darkMode;
-  final VoidCallback onToggleTheme;
   final VoidCallback onLogout;
 
   const _TeacherDesktopHeader({
     required this.title,
     required this.teacher,
-    required this.darkMode,
-    required this.onToggleTheme,
     required this.onLogout,
   });
 
@@ -530,13 +452,9 @@ class _TeacherDesktopHeader extends StatelessWidget {
       child: Container(
         height: 78,
         padding: const EdgeInsets.symmetric(horizontal: 24),
-        decoration: BoxDecoration(
-          color: darkMode ? const Color(0xFF0F172A) : AnsirkColors.background,
-          border: Border(
-            bottom: BorderSide(
-              color: darkMode ? const Color(0xFF334155) : AnsirkColors.border,
-            ),
-          ),
+        decoration: const BoxDecoration(
+          color: AnsirkColors.background,
+          border: Border(bottom: BorderSide(color: AnsirkColors.border)),
         ),
         child: Row(
           children: [
@@ -549,8 +467,8 @@ class _TeacherDesktopHeader extends StatelessWidget {
                     title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: darkMode ? Colors.white : AnsirkColors.textPrimary,
+                    style: const TextStyle(
+                      color: AnsirkColors.textPrimary,
                       fontSize: 22,
                       fontWeight: FontWeight.w900,
                     ),
@@ -560,20 +478,13 @@ class _TeacherDesktopHeader extends StatelessWidget {
                     '${teacher.name} - ${teacherRoleLabel(teacher.role)}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: darkMode ? const Color(0xFF94A3B8) : AnsirkColors.textMuted,
+                    style: const TextStyle(
+                      color: AnsirkColors.textMuted,
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
                 ],
-              ),
-            ),
-            IconButton(
-              tooltip: darkMode ? 'Light mode' : 'Dark mode',
-              onPressed: onToggleTheme,
-              icon: Icon(
-                darkMode ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
               ),
             ),
             IconButton(
