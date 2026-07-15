@@ -101,7 +101,9 @@ function schoolStatusForRevenue(status) {
 function buildRevenueRows(schools, settings) {
   return schools.map((school) => {
     const revenue = school.revenue || {}
-    const students = Number(school.students || 0)
+    const actualStudents = Number(school.students || 0)
+    const contractedStudents = Number(school.contractedStudents ?? actualStudents)
+    const students = Math.max(contractedStudents, actualStudents)
     const collectionRatePerStudent = Number(school.collectionRatePerStudent ?? revenue.collectionRatePerStudent ?? settings.collectionRatePerStudent ?? 0)
     const ansirkSharePerStudent = Number(settings.ansirkSharePerStudent || 0)
     const grossCollection = students * collectionRatePerStudent
@@ -124,6 +126,9 @@ function buildRevenueRows(schools, settings) {
       pincode: school.pincode,
       academicYear: revenue.academicYear || settings.academicYear,
       students,
+      actualStudents,
+      contractedStudents,
+      extraStudents: Math.max(actualStudents - contractedStudents, 0),
       collectionRatePerStudent,
       ansirkSharePerStudent,
       grossCollection,
@@ -374,7 +379,7 @@ export default function Revenue() {
   const openReminder = (row) => {
     setReminderRow(row)
     setReminderMessage(
-      `Dear ${row.schoolName}, your yearly Ansirk payment for ${row.academicYear} is pending.\n\nTotal collection: ${currency(row.grossCollection)} (${row.students} students x ${currency(row.collectionRatePerStudent)}).\nAnsirk share: ${currency(row.ansirkShare)} (${row.students} students x ${currency(row.ansirkSharePerStudent)}).\nPending amount: ${currency(row.pendingAmount)}.`,
+      `Dear ${row.schoolName}, your yearly Ansirk payment for ${row.academicYear} is pending.\n\nLive roster: ${row.actualStudents} students. Contracted allowance: ${row.contractedStudents}. Billed students: ${row.students}.\nTotal collection: ${currency(row.grossCollection)} (${row.students} students x ${currency(row.collectionRatePerStudent)}).\nAnsirk share: ${currency(row.ansirkShare)} (${row.students} students x ${currency(row.ansirkSharePerStudent)}).\nPending amount: ${currency(row.pendingAmount)}.`,
     )
   }
 
@@ -387,7 +392,7 @@ export default function Revenue() {
     <div className="space-y-6 pb-20 lg:pb-0">
       <PageHeader
         title="Revenue"
-        subtitle="Yearly school revenue calculated from live school student counts"
+        subtitle="Yearly school revenue uses the contracted allowance or live student count, whichever is higher"
       />
 
       <div className={`rounded-2xl border px-4 py-3 text-sm font-semibold ${
@@ -396,7 +401,7 @@ export default function Revenue() {
           : 'border-amber-500/30 bg-amber-500/10 text-amber-200'
       }`}>
         {databaseReady
-          ? `Firebase linked: revenue is calculated from each school's student count and collection rate. Ansirk share is fixed at ${currency(settings.ansirkSharePerStudent)} per student.`
+          ? `Firebase linked: billing uses the higher of each school's contracted allowance and live roster. Ansirk share is fixed at ${currency(settings.ansirkSharePerStudent)} per student.`
           : databaseError || 'Connecting revenue page to Firebase schools and pricing settings...'}
       </div>
 
@@ -411,7 +416,7 @@ export default function Revenue() {
         <section className="rounded-2xl border border-slate-700 bg-slate-800 p-5 shadow-lg">
           <div className="mb-4">
             <h2 className="text-lg font-bold text-slate-100">School Revenue Split</h2>
-            <p className="mt-1 text-sm text-slate-400">Ansirk share and marketing share are calculated from the same live school student count.</p>
+            <p className="mt-1 text-sm text-slate-400">Ansirk share and marketing share use the higher of the contracted allowance and live roster.</p>
           </div>
           <div className="h-80">
             <ResponsiveContainer width="100%" height="100%">
@@ -470,14 +475,17 @@ export default function Revenue() {
         {loading ? (
           <p className="rounded-2xl border border-slate-700 bg-slate-900/50 p-4 text-sm text-slate-400">Loading revenue from Firebase schools.</p>
         ) : (
-          <DataTable columns={['School', 'Students', 'Collection / Student', 'Total Collection', 'Ansirk Share', 'Marketing Share', 'Paid', 'Pending', 'Status', 'Actions']} minWidth="1480px">
+          <DataTable columns={['School', 'Live / Billed Students', 'Collection / Student', 'Total Collection', 'Ansirk Share', 'Marketing Share', 'Paid', 'Pending', 'Status', 'Actions']} minWidth="1480px">
             {filteredRows.map((row) => (
               <tr key={row.id} className="border-t border-slate-700">
                 <td className="py-3">
                   <p className="font-semibold text-slate-100">{row.schoolName}</p>
                   <p className="text-xs text-slate-500">{row.city}, {row.state} {row.pincode}</p>
                 </td>
-                <td className="py-3 text-slate-300">{row.students.toLocaleString('en-IN')}</td>
+                <td className="py-3 text-slate-300">
+                  <p>{row.actualStudents.toLocaleString('en-IN')} / <span className="font-semibold text-slate-100">{row.students.toLocaleString('en-IN')}</span></p>
+                  <p className="mt-0.5 text-xs text-slate-500">Allowance {row.contractedStudents.toLocaleString('en-IN')}{row.extraStudents ? ` · ${row.extraStudents} extra` : ''}</p>
+                </td>
                 <td className="py-3 text-slate-300">{currency(row.collectionRatePerStudent)}</td>
                 <td className="py-3 font-semibold text-slate-100">{currency(row.grossCollection)}</td>
                 <td className="py-3 text-emerald-300">{currency(row.ansirkShare)}</td>
@@ -523,7 +531,7 @@ export default function Revenue() {
             <div className="mb-5 rounded-2xl border border-slate-700 bg-slate-900/50 p-4">
               <p className="font-bold text-slate-100">{editingRow.schoolName}</p>
               <p className="mt-1 text-sm text-slate-400">
-                {editingRow.students} students. Ansirk share is fixed from Settings at {currency(settings.ansirkSharePerStudent)} per student.
+                {editingRow.actualStudents} live students, billed as {editingRow.students} against an allowance of {editingRow.contractedStudents}. Ansirk share is fixed from Settings at {currency(settings.ansirkSharePerStudent)} per student.
               </p>
             </div>
 
@@ -652,7 +660,8 @@ export default function Revenue() {
               </div>
             </div>
             {[
-              ['Students', invoiceRow.students.toLocaleString('en-IN')],
+              ['Live / billed students', `${invoiceRow.actualStudents.toLocaleString('en-IN')} / ${invoiceRow.students.toLocaleString('en-IN')}`],
+              ['Contracted allowance', invoiceRow.contractedStudents.toLocaleString('en-IN')],
               ['Total Collection', currency(invoiceRow.grossCollection)],
               ['Ansirk Share', currency(invoiceRow.ansirkShare)],
               ['Marketing Agent Amount', currency(invoiceRow.marketingShare)],
@@ -665,7 +674,7 @@ export default function Revenue() {
               </div>
             ))}
             <p className="rounded-xl border border-blue-500/25 bg-blue-500/10 p-3 text-xs leading-5 text-blue-100/80">
-              Calculation: {invoiceRow.students} students x {currency(invoiceRow.collectionRatePerStudent)} = {currency(invoiceRow.grossCollection)}. Ansirk share uses {currency(invoiceRow.ansirkSharePerStudent)} per student.
+              Calculation: {invoiceRow.students} billed students x {currency(invoiceRow.collectionRatePerStudent)} = {currency(invoiceRow.grossCollection)}. Ansirk share uses {currency(invoiceRow.ansirkSharePerStudent)} per student.
             </p>
           </div>
         )}

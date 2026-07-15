@@ -58,6 +58,7 @@ export const emptySchool = {
   pincode: '',
   state: 'Telangana',
   students: 0,
+  contractedStudents: 0,
   collectionRatePerStudent: DEFAULT_COLLECTION_RATE_PER_STUDENT,
   syllabus: 'CBSE',
   gradeFrom: 'LKG',
@@ -230,6 +231,9 @@ export function normalizeSchoolDocument(documentSnapshot) {
     ...managementCredentials,
     id: documentSnapshot.id,
     students: Number(data.students || 0),
+    // The allowance is set by the admin when the school is onboarded.  The
+    // management app owns `students`, which is the live roster total.
+    contractedStudents: Number(data.contractedStudents ?? data.students ?? 0),
     collectionRatePerStudent: normalizeCollectionRate(data),
     sections: Number(data.sections || 0),
     customSubjects: Array.isArray(data.customSubjects) ? data.customSubjects : [],
@@ -262,6 +266,7 @@ export function buildSchoolPayload(school, extra = {}) {
     pincode: String(school.pincode || '').trim(),
     state: school.state,
     students: Number(school.students || 0),
+    contractedStudents: Number(school.contractedStudents ?? school.students ?? 0),
     collectionRatePerStudent: normalizeCollectionRate(school),
     syllabus: school.syllabus,
     gradeFrom: school.gradeFrom,

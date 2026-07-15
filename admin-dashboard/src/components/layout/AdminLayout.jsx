@@ -12,7 +12,9 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Moon,
   Settings,
+  Sun,
   X,
 } from 'lucide-react'
 import { canAccessAdminSettings, storeAdminSession } from '../../auth/adminAuth'
@@ -58,6 +60,7 @@ function formatWarningTime(warning) {
 
 export default function AdminLayout({ session, onLogout }) {
   const [sidebarOpen, setSidebarOpen] = useState(true)
+  const [darkMode, setDarkMode] = useState(true)
   const [toast, setToast] = useState(null)
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [loginWarnings, setLoginWarnings] = useState([])
@@ -183,9 +186,10 @@ export default function AdminLayout({ session, onLogout }) {
   }
 
   const sidebarWidth = sidebarOpen ? 'lg:pl-[260px]' : 'lg:pl-[72px]'
+  const ThemeIcon = darkMode ? Sun : Moon
 
   return (
-    <div className="min-h-screen bg-slate-900 text-slate-100">
+    <div className={`min-h-screen bg-slate-900 text-slate-100 ${darkMode ? 'theme-dark' : 'theme-light'}`}>
       <aside
         className={`fixed left-0 top-0 z-40 hidden h-screen border-r border-slate-700 bg-slate-800 shadow-2xl transition-all duration-300 lg:flex lg:flex-col ${
           sidebarOpen ? 'w-[260px]' : 'w-[72px]'
@@ -231,7 +235,15 @@ export default function AdminLayout({ session, onLogout }) {
           ))}
         </nav>
 
-        <div className="border-t border-slate-700 p-3">
+        <div className="space-y-2 border-t border-slate-700 p-3">
+          <button
+            type="button"
+            onClick={() => setDarkMode((value) => !value)}
+            className="flex h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-semibold text-slate-400 transition hover:bg-slate-700 hover:text-slate-100"
+          >
+            <ThemeIcon size={20} />
+            {sidebarOpen && <span>{darkMode ? 'Light Mode' : 'Dark Mode'}</span>}
+          </button>
           <button
             type="button"
             onClick={() => {
@@ -267,6 +279,14 @@ export default function AdminLayout({ session, onLogout }) {
           </div>
 
           <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setDarkMode((value) => !value)}
+              className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-700 hover:text-slate-100"
+              aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+            >
+              <ThemeIcon size={19} />
+            </button>
             <div ref={notificationsRef} className="relative">
               <button
                 type="button"
@@ -394,7 +414,7 @@ export default function AdminLayout({ session, onLogout }) {
 
       <main className={`min-h-screen pt-20 transition-all duration-300 ${sidebarWidth}`}>
         <div className="px-4 py-6 lg:px-6">
-          <Outlet context={{ darkMode: true, session: admin, showToast, onLogout }} />
+          <Outlet context={{ darkMode, session: admin, showToast, onLogout }} />
         </div>
       </main>
 

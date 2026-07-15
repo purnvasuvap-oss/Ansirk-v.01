@@ -17,6 +17,7 @@ class ParentShell extends StatefulWidget {
 
 class _ParentShellState extends State<ParentShell> {
   int _selectedIndex = 0;
+  bool _darkMode = false;
   Map<String, dynamic>? _selectedChild;
   bool _loadingChildren = true;
 
@@ -201,24 +202,73 @@ class _ParentShellState extends State<ParentShell> {
     );
   }
 
+  ThemeData _parentTheme(bool darkMode) {
+    final base = darkMode ? ThemeData.dark() : ThemeData.light();
+    return base.copyWith(
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: AnsirkColors.success,
+        brightness: darkMode ? Brightness.dark : Brightness.light,
+      ),
+      scaffoldBackgroundColor: darkMode
+          ? const Color(0xFF0F172A)
+          : AnsirkColors.background,
+      appBarTheme: AppBarTheme(
+        backgroundColor: darkMode
+            ? const Color(0xFF111827)
+            : AnsirkColors.background,
+        foregroundColor: darkMode ? Colors.white : AnsirkColors.textPrimary,
+        elevation: 0,
+      ),
+      cardTheme: CardThemeData(
+        color: darkMode ? const Color(0xFF1E293B) : AnsirkColors.surface,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(
+            color: darkMode ? const Color(0xFF334155) : AnsirkColors.border,
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_loadingChildren) return _loadingScreen();
 
-    final child = _selectedChild;
-    final children = _children;
-    final hasMultipleChildren = _hasMultipleLinkedChildren;
+    return Theme(
+      data: _parentTheme(_darkMode),
+      child: _ParentShellContent(
+        parentState: this,
+      ),
+    );
+  }
+}
+
+class _ParentShellContent extends StatelessWidget {
+  final _ParentShellState parentState;
+
+  const _ParentShellContent({required this.parentState});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = parentState;
+    final child = state._selectedChild;
+    final children = state._children;
+    final hasMultipleChildren = state._hasMultipleLinkedChildren;
+    final darkMode = state._darkMode;
+
     if (child == null) {
       return ParentChildSelectionScreen(
-        parent: widget.user,
+        parent: state.widget.user,
         children: children,
-        onSelected: _selectChild,
-        onLogout: _logout,
+        onSelected: state._selectChild,
+        onLogout: state._logout,
       );
     }
 
-    final items = _buildItems(child);
-    final selectedItem = items[_selectedIndex.clamp(0, items.length - 1)];
+    final items = state._buildItems(child);
+    final selectedItem = items[state._selectedIndex.clamp(0, items.length - 1)];
     final isDesktop = MediaQuery.of(context).size.width >= 768;
 
     if (isDesktop) {
@@ -226,29 +276,33 @@ class _ParentShellState extends State<ParentShell> {
         body: Row(
           children: [
             _ParentSidebar(
-              parent: widget.user,
+              parent: state.widget.user,
               child: child,
               items: items,
-              selectedIndex: _selectedIndex,
-              onSelected: (index) => setState(() => _selectedIndex = index),
+              selectedIndex: state._selectedIndex,
+              darkMode: darkMode,
+              onSelected: (index) => state.setState(() => state._selectedIndex = index),
               children: children,
-              onChildSelected: hasMultipleChildren ? _selectChild : null,
-              onLogout: _logout,
+              onChildSelected: hasMultipleChildren ? state._selectChild : null,
+              onToggleTheme: () => state.setState(() => state._darkMode = !state._darkMode),
+              onLogout: state._logout,
             ),
             Expanded(
               child: Column(
                 children: [
                   _ParentDesktopHeader(
                     title: selectedItem.label,
-                    parent: widget.user,
+                    parent: state.widget.user,
                     child: child,
                     children: children,
-                    onChildSelected: hasMultipleChildren ? _selectChild : null,
-                    onLogout: _logout,
+                    darkMode: darkMode,
+                    onChildSelected: hasMultipleChildren ? state._selectChild : null,
+                    onToggleTheme: () => state.setState(() => state._darkMode = !state._darkMode),
+                    onLogout: state._logout,
                   ),
                   Expanded(
                     child: IndexedStack(
-                      index: _selectedIndex,
+                      index: state._selectedIndex,
                       children: items.map((item) => item.screen).toList(),
                     ),
                   ),
@@ -261,6 +315,9 @@ class _ParentShellState extends State<ParentShell> {
     }
 
     return Scaffold(
+      backgroundColor: darkMode
+          ? const Color(0xFF0F172A)
+          : AnsirkColors.background,
       appBar: AppBar(
         titleSpacing: 16,
         title: Column(
@@ -273,28 +330,35 @@ class _ParentShellState extends State<ParentShell> {
             _ChildDashboardDropdown(
               child: child,
               children: children,
-              onSelected: hasMultipleChildren ? _selectChild : null,
+              onSelected: hasMultipleChildren ? state._selectChild : null,
               compact: true,
             ),
           ],
         ),
         actions: [
           IconButton(
+            tooltip: darkMode ? 'Light mode' : 'Dark mode',
+            onPressed: () => state.setState(() => state._darkMode = !state._darkMode),
+            icon: Icon(
+              darkMode ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+            ),
+          ),
+          IconButton(
             tooltip: 'Logout',
-            onPressed: _logout,
+            onPressed: state._logout,
             icon: const Icon(Icons.logout_rounded),
           ),
           const SizedBox(width: 4),
         ],
       ),
       body: IndexedStack(
-        index: _selectedIndex,
+        index: state._selectedIndex,
         children: items.map((item) => item.screen).toList(),
       ),
       bottomNavigationBar: _ParentNavigationBar(
         items: items,
-        selectedIndex: _selectedIndex,
-        onSelected: (index) => setState(() => _selectedIndex = index),
+        selectedIndex: state._selectedIndex,
+        onSelected: (index) => state.setState(() => state._selectedIndex = index),
       ),
     );
   }
@@ -401,9 +465,11 @@ class _ParentSidebar extends StatelessWidget {
   final Map<String, dynamic> child;
   final List<_ParentNavItem> items;
   final int selectedIndex;
+  final bool darkMode;
   final ValueChanged<int> onSelected;
   final List<Map<String, dynamic>> children;
   final ValueChanged<Map<String, dynamic>>? onChildSelected;
+  final VoidCallback onToggleTheme;
   final VoidCallback onLogout;
 
   const _ParentSidebar({
@@ -411,9 +477,11 @@ class _ParentSidebar extends StatelessWidget {
     required this.child,
     required this.items,
     required this.selectedIndex,
+    required this.darkMode,
     required this.onSelected,
     required this.children,
     required this.onChildSelected,
+    required this.onToggleTheme,
     required this.onLogout,
   });
 
@@ -421,7 +489,7 @@ class _ParentSidebar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: 276,
-      color: AnsirkColors.surface,
+      color: darkMode ? const Color(0xFF111827) : AnsirkColors.surface,
       child: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -431,10 +499,10 @@ class _ParentSidebar extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     'Ansirk',
                     style: TextStyle(
-                      color: AnsirkColors.textPrimary,
+                      color: darkMode ? Colors.white : AnsirkColors.textPrimary,
                       fontSize: 24,
                       fontWeight: FontWeight.w900,
                     ),
@@ -444,8 +512,8 @@ class _ParentSidebar extends StatelessWidget {
                     parent['name']?.toString() ?? 'Parent',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: AnsirkColors.textSecondary,
+                    style: TextStyle(
+                      color: darkMode ? const Color(0xFF94A3B8) : AnsirkColors.textSecondary,
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
                     ),
@@ -507,7 +575,7 @@ class _ParentSidebar extends StatelessWidget {
                             item.icon,
                             color: selected
                                 ? AnsirkColors.primary
-                                : AnsirkColors.textMuted,
+                                : (darkMode ? const Color(0xFF94A3B8) : AnsirkColors.textMuted),
                             size: 21,
                           ),
                           const SizedBox(width: 12),
@@ -518,8 +586,8 @@ class _ParentSidebar extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 color: selected
-                                    ? AnsirkColors.textPrimary
-                                    : AnsirkColors.textSecondary,
+                                    ? (darkMode ? Colors.white : AnsirkColors.textPrimary)
+                                    : (darkMode ? const Color(0xFFCBD5E1) : AnsirkColors.textSecondary),
                                 fontWeight: selected
                                     ? FontWeight.w800
                                     : FontWeight.w600,
@@ -536,13 +604,29 @@ class _ParentSidebar extends StatelessWidget {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 12, 12, 18),
-              child: SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: onLogout,
-                  icon: const Icon(Icons.logout_rounded, size: 18),
-                  label: const Text('Logout'),
-                ),
+              child: Column(
+                children: [
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: onToggleTheme,
+                      icon: Icon(
+                        darkMode ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+                        size: 18,
+                      ),
+                      label: Text(darkMode ? 'Light Mode' : 'Dark Mode'),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: onLogout,
+                      icon: const Icon(Icons.logout_rounded, size: 18),
+                      label: const Text('Logout'),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -557,7 +641,9 @@ class _ParentDesktopHeader extends StatelessWidget {
   final Map<String, dynamic> parent;
   final Map<String, dynamic> child;
   final List<Map<String, dynamic>> children;
+  final bool darkMode;
   final ValueChanged<Map<String, dynamic>>? onChildSelected;
+  final VoidCallback onToggleTheme;
   final VoidCallback onLogout;
 
   const _ParentDesktopHeader({
@@ -565,7 +651,9 @@ class _ParentDesktopHeader extends StatelessWidget {
     required this.parent,
     required this.child,
     required this.children,
+    required this.darkMode,
     required this.onChildSelected,
+    required this.onToggleTheme,
     required this.onLogout,
   });
 
@@ -576,9 +664,13 @@ class _ParentDesktopHeader extends StatelessWidget {
       child: Container(
         height: 78,
         padding: const EdgeInsets.symmetric(horizontal: 24),
-        decoration: const BoxDecoration(
-          color: AnsirkColors.background,
-          border: Border(bottom: BorderSide(color: AnsirkColors.border)),
+        decoration: BoxDecoration(
+          color: darkMode ? const Color(0xFF0F172A) : AnsirkColors.background,
+          border: Border(
+            bottom: BorderSide(
+              color: darkMode ? const Color(0xFF334155) : AnsirkColors.border,
+            ),
+          ),
         ),
         child: Row(
           children: [
@@ -589,20 +681,27 @@ class _ParentDesktopHeader extends StatelessWidget {
                 children: [
                   Text(
                     title,
-                    style: const TextStyle(
-                      color: AnsirkColors.textPrimary,
+                    style: TextStyle(
+                      color: darkMode ? Colors.white : AnsirkColors.textPrimary,
                       fontSize: 22,
                       fontWeight: FontWeight.w900,
                     ),
                   ),
                   Text(
                     '${child['name']} - ${parent['name']}',
-                    style: const TextStyle(
-                      color: AnsirkColors.textMuted,
+                    style: TextStyle(
+                      color: darkMode ? const Color(0xFF94A3B8) : AnsirkColors.textMuted,
                       fontSize: 12,
                     ),
                   ),
                 ],
+              ),
+            ),
+            IconButton(
+              tooltip: darkMode ? 'Light mode' : 'Dark mode',
+              onPressed: onToggleTheme,
+              icon: Icon(
+                darkMode ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
               ),
             ),
             ConstrainedBox(
