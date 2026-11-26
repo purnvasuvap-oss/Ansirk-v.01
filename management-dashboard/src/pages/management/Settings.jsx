@@ -10,6 +10,7 @@ import {
   fetchTeachers,
   getSchoolSettings,
   saveSchoolSettings,
+  schoolLoginPrefix,
 } from '../../data/schoolManagementRepository'
 import { defaultLoginCredential, fetchPasswordAuditLog, recordPasswordReset } from '../../data/passwordAuditRepository'
 import { gradeOrder } from '../../utils/sectionHelper'
@@ -57,7 +58,7 @@ export default function Settings() {
 
   const personPool = passwordDraft.userType === 'Teacher' ? teachers : students
   const selectedPerson = personPool.find((person) => (person.rollNumber || person.employeeId || person.id) === passwordDraft.personId) || null
-  const resolvedCredential = selectedPerson ? defaultLoginCredential(passwordDraft.userType, selectedPerson) : null
+  const resolvedCredential = selectedPerson ? defaultLoginCredential(passwordDraft.userType, selectedPerson, schoolLoginPrefix(profile)) : null
 
   const recordReset = async () => {
     if (!selectedPerson) {

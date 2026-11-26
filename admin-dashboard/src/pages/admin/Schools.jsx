@@ -40,7 +40,10 @@ import {
   createSchoolDocumentId,
   DEFAULT_COLLECTION_RATE_PER_STUDENT,
   DEFAULT_MANAGEMENT_DASHBOARD_URL,
+  getNextSchoolSequence,
+  schoolLoginPrefix,
   schoolsSeed,
+  suggestSchoolCode,
   seedMissingSchools as seedMissingSchoolDocuments,
 } from '../../data/schoolsRepository'
 import { subscribeToPublications } from '../../data/publicationsRepository'
@@ -413,6 +416,7 @@ export default function Schools() {
   const openAddModal = () => {
     setForm({
       ...emptySchool,
+      schoolSequence: getNextSchoolSequence(schools),
       classSections: getClassSections(emptySchool),
       classPublications: getClassPublications(emptySchool),
     })
@@ -811,8 +815,37 @@ export default function Schools() {
             <h3 className="mb-3 text-sm font-bold uppercase tracking-wide text-slate-400">Basic Information</h3>
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               <Field label="School Name">
-                <input className={inputClass(true)} value={form.name} onChange={(event) => updateForm('name', event.target.value)} />
+                <input
+                  className={inputClass(true)}
+                  value={form.name}
+                  onChange={(event) => {
+                    const name = event.target.value
+                    setForm((current) => ({
+                      ...current,
+                      name,
+                      // Auto-suggest a code while typing, only for a brand-new school
+                      // and only until the admin has typed their own code -- once
+                      // schoolCode has any value, this stops overriding it.
+                      schoolCode: !editingSchool && !current.schoolCode ? suggestSchoolCode(name) : current.schoolCode,
+                    }))
+                  }}
+                />
               </Field>
+              <Field label="School Code (login prefix)">
+                <input
+                  className={inputClass(true)}
+                  value={form.schoolCode}
+                  onChange={(event) => updateForm('schoolCode', event.target.value.toUpperCase())}
+                  placeholder="e.g. LF"
+                  maxLength={6}
+                />
+              </Field>
+              <Field label="Sequence # (auto-assigned, permanent)">
+                <input className={inputClass(true)} value={form.schoolSequence || ''} readOnly />
+              </Field>
+              <div className="lg:col-span-2 rounded-xl border border-blue-500/25 bg-blue-500/10 px-3 py-2 text-sm text-blue-200">
+                Login prefix: <span className="font-mono font-bold">{schoolLoginPrefix(form) || '—'}</span> -- student/teacher/parent logins created for this school will look like <span className="font-mono">{schoolLoginPrefix(form) || '(prefix)'}2526001</span>.
+              </div>
               <Field label="Owner Name">
                 <input className={inputClass(true)} value={form.owner} onChange={(event) => updateForm('owner', event.target.value)} />
               </Field>

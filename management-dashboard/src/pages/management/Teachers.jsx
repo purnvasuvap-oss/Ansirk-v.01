@@ -21,11 +21,14 @@ import {
 } from '../../data/bulkImportService'
 import {
   convertStaffChildrenForTeacher,
+  defaultSchoolSettings,
   deleteAllTeachers,
   fetchStudents,
   fetchTeacherLeaves,
   fetchTeachers,
+  getSchoolSettings,
   saveTeacherRecord,
+  schoolLoginPrefix,
 } from '../../data/schoolManagementRepository'
 import { inputClass, textareaClass } from '../../utils/uiClasses'
 
@@ -242,7 +245,7 @@ function teacherToDraft(teacher = {}) {
   }
 }
 
-function buildTeacherPayload(draft) {
+function buildTeacherPayload(draft, loginPrefix = '') {
   const roles = draft.roles
   const isLeadership = roles.some((role) => leadershipRoles.includes(role))
   const employeeId = sanitizeIdSegment(draft.employeeId)
@@ -275,10 +278,10 @@ function buildTeacherPayload(draft) {
     salary: draft.salary === '' ? '' : Number(draft.salary),
     status: draft.status,
     notes: draft.notes.trim(),
-    loginId: employeeId,
-    defaultPassword: employeeId,
+    loginId: `${loginPrefix}${employeeId}`,
+    defaultPassword: `${loginPrefix}${employeeId}`,
     passwordChanged: false,
-    credentials: { loginId: employeeId, defaultPassword: employeeId },
+    credentials: { loginId: `${loginPrefix}${employeeId}`, defaultPassword: `${loginPrefix}${employeeId}` },
   }
 }
 
@@ -288,6 +291,7 @@ export default function Teachers() {
   const [teachers, setTeachers] = useState([])
   const [teachersLoading, setTeachersLoading] = useState(true)
   const [students, setStudents] = useState([])
+  const [schoolSettings, setSchoolSettings] = useState(defaultSchoolSettings)
   const [pendingLeaveCount, setPendingLeaveCount] = useState(0)
   const [search, setSearch] = useState('')
   const [roleFilter, setRoleFilter] = useState('All')
@@ -328,11 +332,12 @@ export default function Teachers() {
 
     const load = async () => {
       try {
-        const [teacherRecords, studentRecords, leaveRecords] = await Promise.all([fetchTeachers(schoolId), fetchStudents(schoolId), fetchTeacherLeaves(schoolId)])
+        const [teacherRecords, studentRecords, leaveRecords, settings] = await Promise.all([fetchTeachers(schoolId), fetchStudents(schoolId), fetchTeacherLeaves(schoolId), getSchoolSettings(schoolId)])
         if (!active) return
         setTeachers(teacherRecords.map((teacher) => ({ ...teacher, id: teacher.employeeId || teacher.id })))
         setStudents(studentRecords)
         setPendingLeaveCount(leaveRecords.filter((leave) => leave.status === 'Pending').length)
+        setSchoolSettings(settings || defaultSchoolSettings)
       } catch {
         if (active) setStudents([])
       } finally {
@@ -482,13 +487,13 @@ export default function Teachers() {
     })
 
     if (schoolId) {
-      await saveTeacherRecord(schoolId, payload)
+      await saveTeacherRecord(schoolId, payload, schoolLoginPrefix(schoolSettings))
       if (options.convertStaffChildren) {
         await convertStaffChildrenForTeacher(schoolId, payload.employeeId)
       }
     }
 
-    setCredentialsNotice({ employeeId: payload.employeeId })
+    setCredentialsNotice({ employeeId: payload.employeeId, loginId: payload.loginId })
     showToast(`Teacher ${editingTeacherId ? 'updated' : 'added'} with login credentials.`, 'success')
     closeTeacherEditor()
   }
@@ -500,7 +505,7 @@ export default function Teachers() {
       return
     }
 
-    const payload = buildTeacherPayload(draft)
+    const payload = buildTeacherPayload(draft, schoolLoginPrefix(schoolSettings))
     const existingTeacher = editingTeacherId ? teachers.find((teacher) => (teacher.employeeId || teacher.id) === editingTeacherId) : null
     const affectedStaffChildren = existingTeacher?.status !== 'Inactive' && payload.status === 'Inactive'
       ? staffChildStudentsForTeacher(payload.employeeId)
@@ -653,6 +658,7 @@ export default function Teachers() {
         importType: 'teachers',
         schoolId,
         onProgress: setImportProgress,
+        loginPrefix: schoolLoginPrefix(schoolSettings),
       })
       setTeachers((current) => {
         const byId = new Map(current.map((teacher) => [teacher.employeeId || teacher.id, teacher]))
@@ -692,7 +698,7 @@ export default function Teachers() {
 
       {credentialsNotice && (
         <section className="rounded-2xl border border-blue-500/25 bg-blue-500/10 p-4 text-sm leading-6 text-blue-100">
-          Login credentials created: Login ID = {credentialsNotice.employeeId}, Password = {credentialsNotice.employeeId} (teacher should change on first login)
+          Login credentials created: Login ID = {credentialsNotice.loginId || credentialsNotice.employeeId}, Password = {credentialsNotice.loginId || credentialsNotice.employeeId} (teacher should change on first login)
         </section>
       )}
 
@@ -769,12 +775,13 @@ export default function Teachers() {
               <AvatarPreview name={selectedTeacher.name} photoUrl={selectedTeacher.photoUrl} size="h-24 w-24" textSize="text-2xl" />
               <div>
                 <p className="text-lg font-bold text-slate-100">{selectedTeacher.name}</p>
-                <p className="mt-1 text-sm text-slate-400">Login ID: {selectedTeacher.employeeId || selectedTeacher.id}</p>
+                <p className="mt-1 text-sm text-slate-400">Login ID: {selectedTeacher.loginId || selectedTeacher.credentials?.loginId || selectedTeacher.employeeId || selectedTeacher.id}</p>
               </div>
             </div>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               {[
                 ['Employee ID', selectedTeacher.employeeId || selectedTeacher.id],
+                ['Login ID', selectedTeacher.loginId || selectedTeacher.credentials?.loginId || selectedTeacher.employeeId || selectedTeacher.id],
                 ['Gender', selectedTeacher.gender],
                 ['Date of Birth', selectedTeacher.dateOfBirth],
                 ['Role(s)', displayList(teacherRoles(selectedTeacher))],
@@ -788,7 +795,7 @@ export default function Teachers() {
                 ['Experience at this school', selectedTeacher.experienceAtSchool || selectedTeacher.experience],
                 ['Monthly Salary', selectedTeacher.salary ? `₹${selectedTeacher.salary}` : ''],
                 ['Status', selectedTeacher.status],
-                ['Default Password', selectedTeacher.defaultPassword || selectedTeacher.credentials?.defaultPassword || selectedTeacher.employeeId],
+                ['Default Password', selectedTeacher.defaultPassword || selectedTeacher.credentials?.defaultPassword || selectedTeacher.loginId || selectedTeacher.employeeId],
               ].map(([label, value]) => <InfoCard key={label} label={label} value={value} />)}
             </div>
             <p className="text-xs text-slate-500">Fields showing "-" have no data yet -- click Edit to fill them in.</p>

@@ -445,7 +445,7 @@ export function buildSubjectAssignments(subjects = [], classes = []) {
   return subjects.map((subject) => ({ subject, classes: [...classes] }))
 }
 
-export function normalizeTeacherImportRecord(record = {}, index = 0) {
+export function normalizeTeacherImportRecord(record = {}, index = 0, loginPrefix = '') {
   const fallbackId = `EMP${String(index + 1).padStart(3, '0')}`
   const employeeId = sanitizeIdSegment(record.employeeId || fallbackId) || fallbackId
   const parsedRoles = splitCommaList(record.role)
@@ -479,8 +479,8 @@ export function normalizeTeacherImportRecord(record = {}, index = 0) {
     status: record.status || 'Active',
     notes: record.notes || '',
     photoUrl: record.photoUrl || '',
-    loginId: employeeId,
-    defaultPassword: employeeId,
+    loginId: `${loginPrefix}${employeeId}`,
+    defaultPassword: `${loginPrefix}${employeeId}`,
     passwordChanged: false,
   }
 }
@@ -503,7 +503,7 @@ export function buildFeeEntry({ type, amount, dueDate = '', academicYear = '', i
   }
 }
 
-export function normalizeStudentImportRecord(record = {}, index = 0, gradeFeeDefaults = {}, hostelFeeDefault = 0) {
+export function normalizeStudentImportRecord(record = {}, index = 0, gradeFeeDefaults = {}, hostelFeeDefault = 0, loginPrefix = '') {
   const fallbackRollNumber = String(index + 1).padStart(3, '0')
   const rollNumber = sanitizeIdSegment(record.rollNumber || fallbackRollNumber) || fallbackRollNumber
   const hostelEnrolled = booleanFromSheet(record.hostelEnrolled, false)
@@ -572,17 +572,17 @@ export function normalizeStudentImportRecord(record = {}, index = 0, gradeFeeDef
     casteCategory: record.casteCategory || 'General',
     status: record.status || 'Active',
     photoUrl: record.photoUrl || '',
-    studentLoginId: rollNumber,
-    studentPassword: rollNumber,
-    parentLoginId: `P${rollNumber}`,
-    parentPassword: `P${rollNumber}`,
+    studentLoginId: `${loginPrefix}${rollNumber}`,
+    studentPassword: `${loginPrefix}${rollNumber}`,
+    parentLoginId: `${loginPrefix}P${rollNumber}`,
+    parentPassword: `${loginPrefix}P${rollNumber}`,
     results: [],
     achievements: [],
     fees,
   }
 }
 
-export async function importRecords({ dataRows, headers, mappings, mergeGroups, importType, schoolId, onProgress, gradeFeeDefaults = {}, hostelFeeDefault = 0 }) {
+export async function importRecords({ dataRows, headers, mappings, mergeGroups, importType, schoolId, onProgress, gradeFeeDefaults = {}, hostelFeeDefault = 0, loginPrefix = '' }) {
   const results = { success: 0, skipped: 0, errors: [], importedRecords: [] }
 
   for (let i = 0; i < dataRows.length; i += 1) {
@@ -592,12 +592,12 @@ export async function importRecords({ dataRows, headers, mappings, mergeGroups, 
 
     try {
       if (importType === 'teachers') {
-        const teacher = normalizeTeacherImportRecord(record, i)
-        await saveTeacherRecord(schoolId, teacher)
+        const teacher = normalizeTeacherImportRecord(record, i, loginPrefix)
+        await saveTeacherRecord(schoolId, teacher, loginPrefix)
         results.importedRecords.push(teacher)
       } else {
-        const student = normalizeStudentImportRecord(record, i, gradeFeeDefaults, hostelFeeDefault)
-        await saveStudentRecord(schoolId, student)
+        const student = normalizeStudentImportRecord(record, i, gradeFeeDefaults, hostelFeeDefault, loginPrefix)
+        await saveStudentRecord(schoolId, student, loginPrefix)
         results.importedRecords.push(student)
       }
 

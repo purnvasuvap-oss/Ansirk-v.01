@@ -6,17 +6,20 @@ import { ensureFirebaseAuthReady, firebaseDb } from '../lib/firebase'
 // teacher/student/parent app exists) -- so "reset" here means looking up what the
 // person's default login already is, so management can read it out to them over a
 // call, not writing a new value into Firestore.
-export function defaultLoginCredential(userType, person) {
+export function defaultLoginCredential(userType, person, loginPrefix = '') {
   if (userType === 'Teacher') {
     const employeeId = person.employeeId || person.id
-    return { loginId: employeeId, password: employeeId }
+    const loginId = `${loginPrefix}${employeeId}`
+    return { loginId, password: loginId }
   }
   if (userType === 'Parent') {
     const rollNumber = person.rollNumber || person.id
-    return { loginId: `P${rollNumber}`, password: `P${rollNumber}` }
+    const loginId = `${loginPrefix}P${rollNumber}`
+    return { loginId, password: loginId }
   }
   const rollNumber = person.rollNumber || person.id
-  return { loginId: rollNumber, password: rollNumber }
+  const loginId = `${loginPrefix}${rollNumber}`
+  return { loginId, password: loginId }
 }
 
 function auditRef(schoolId) {

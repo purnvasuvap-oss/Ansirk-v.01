@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/constants/colors.dart';
 import '../../core/constants/dummy_data.dart';
 import '../../core/services/data_service.dart';
+import '../../core/services/teacher_auth_service.dart';
 import '../parent/parent_shell.dart';
 import '../student/student_shell.dart';
 import '../teacher/teacher_shell.dart';
@@ -90,6 +91,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _loginIdController = TextEditingController();
   final _passwordController = TextEditingController();
   final _dataService = DataService();
+  final _teacherAuthService = TeacherAuthService();
 
   List<Map<String, dynamic>> _users = [];
   bool _passwordVisible = false;
@@ -133,6 +135,29 @@ class _LoginScreenState extends State<LoginScreen> {
       _loading = true;
       _error = null;
     });
+
+    if (widget.role == LoginRole.teacher) {
+      Teacher? realTeacher;
+      try {
+        realTeacher = await _teacherAuthService.findTeacher(
+          loginId,
+          password,
+        );
+      } catch (_) {
+        realTeacher = null;
+      }
+      if (realTeacher != null) {
+        if (!mounted) return;
+        setState(() => _loading = false);
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (_) => TeacherShell(teacher: realTeacher!),
+          ),
+        );
+        return;
+      }
+    }
 
     final user =
         await _dataService.findUser(loginId, password) ??

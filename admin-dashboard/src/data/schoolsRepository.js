@@ -50,6 +50,38 @@ export const schoolPublicationSeed = {
   },
 }
 
+const SCHOOL_CODE_FILLER_WORDS = new Set(['the', 'a', 'an', 'and', 'of', 'school', 'academy', 'public', 'high', 'institute'])
+
+// Every school gets a permanent numeric sequence + a short editable code, combined
+// into a login-ID prefix (e.g. "3LF") baked into every teacher/student/parent login
+// ID going forward. This is what makes login IDs globally unique across schools --
+// two schools can both have employee "EMP001", but "3LFEMP001" and "7NEAEMP001"
+// never collide. The sequence is assigned once and never recomputed, so deleting a
+// school never frees up (and risks reassigning) its number.
+export function suggestSchoolCode(name = '') {
+  const words = String(name)
+    .trim()
+    .split(/\s+/)
+    .filter((word) => word && !SCHOOL_CODE_FILLER_WORDS.has(word.toLowerCase()))
+
+  const source = words[0] || name.trim() || 'SCH'
+  return source.slice(0, 3).toUpperCase()
+}
+
+export function getNextSchoolSequence(schools = []) {
+  const highest = schools.reduce((max, school) => {
+    const value = Number(school.schoolSequence || school.legacyId || 0)
+    return Number.isFinite(value) && value > max ? value : max
+  }, 0)
+  return highest + 1
+}
+
+export function schoolLoginPrefix(school = {}) {
+  const sequence = school.schoolSequence || school.legacyId || ''
+  const code = school.schoolCode || ''
+  return `${sequence}${code}`
+}
+
 export const emptySchool = {
   name: '',
   owner: '',
@@ -58,6 +90,8 @@ export const emptySchool = {
   pincode: '',
   state: 'Telangana',
   students: 0,
+  schoolCode: '',
+  schoolSequence: 0,
   collectionRatePerStudent: DEFAULT_COLLECTION_RATE_PER_STUDENT,
   syllabus: 'CBSE',
   gradeFrom: 'LKG',
@@ -230,6 +264,8 @@ export function normalizeSchoolDocument(documentSnapshot) {
     ...managementCredentials,
     id: documentSnapshot.id,
     students: Number(data.students || 0),
+    schoolCode: data.schoolCode || '',
+    schoolSequence: Number(data.schoolSequence || data.legacyId || 0),
     collectionRatePerStudent: normalizeCollectionRate(data),
     sections: Number(data.sections || 0),
     customSubjects: Array.isArray(data.customSubjects) ? data.customSubjects : [],
@@ -262,6 +298,8 @@ export function buildSchoolPayload(school, extra = {}) {
     pincode: String(school.pincode || '').trim(),
     state: school.state,
     students: Number(school.students || 0),
+    schoolCode: String(school.schoolCode || '').trim().toUpperCase(),
+    schoolSequence: Number(school.schoolSequence || school.legacyId || 0),
     collectionRatePerStudent: normalizeCollectionRate(school),
     syllabus: school.syllabus,
     gradeFrom: school.gradeFrom,

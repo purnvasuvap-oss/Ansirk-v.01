@@ -19,9 +19,14 @@ class TeacherDashboardScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pendingLeaves = DummyData.leaveRequests
-        .where((item) => item['status'] == 'Pending')
-        .length;
+    // DummyData.leaveRequests and DummyData.calendarEvents are demo-school
+    // fixtures with no real-data source wired up yet for a teacher loaded from
+    // Firestore -- show an honest placeholder instead of fabricated numbers.
+    final pendingLeaves = teacher.isRealTeacher
+        ? null
+        : DummyData.leaveRequests
+              .where((item) => item['status'] == 'Pending')
+              .length;
     final days = [
       'Monday',
       'Tuesday',
@@ -68,7 +73,7 @@ class TeacherDashboardScreen extends StatelessWidget {
                     ),
                     StatCard(
                       title: 'Pending Leaves',
-                      value: '$pendingLeaves',
+                      value: pendingLeaves == null ? '-' : '$pendingLeaves',
                       icon: Icons.event_busy_outlined,
                       color: AnsirkColors.warning,
                     ),
@@ -130,9 +135,14 @@ class TeacherDashboardScreen extends StatelessWidget {
               subtitle: 'Upcoming events and holidays',
             ),
             const SizedBox(height: 10),
-            ...DummyData.calendarEvents.map(
-              (event) => _CalendarTile(event: event),
-            ),
+            if (teacher.isRealTeacher)
+              const _EmptyStateTile(
+                message: 'School calendar is not available here yet.',
+              )
+            else
+              ...DummyData.calendarEvents.map(
+                (event) => _CalendarTile(event: event),
+              ),
             const SizedBox(height: 80),
           ],
         ),
@@ -279,6 +289,39 @@ class _PeriodTile extends StatelessWidget {
                   ),
                 ),
               ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EmptyStateTile extends StatelessWidget {
+  final String message;
+
+  const _EmptyStateTile({required this.message});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AnsirkColors.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AnsirkColors.border),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.info_outline_rounded, color: AnsirkColors.textMuted),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              message,
+              style: const TextStyle(
+                color: AnsirkColors.textMuted,
+                fontSize: 12,
+              ),
             ),
           ),
         ],

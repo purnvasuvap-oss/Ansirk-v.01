@@ -20,6 +20,7 @@ import {
   saveFeeRecord,
   saveSchoolSettings,
   saveStudentRecord,
+  schoolLoginPrefix,
 } from '../../data/schoolManagementRepository'
 
 function badgeType(value = '') {
@@ -196,7 +197,7 @@ export default function Fees() {
     const updatedStudent = { ...student, fees: updatedFees }
 
     try {
-      if (schoolId) await saveStudentRecord(schoolId, updatedStudent)
+      if (schoolId) await saveStudentRecord(schoolId, updatedStudent, schoolLoginPrefix(schoolSettings))
       setStudents((current) => current.map((item) => (item.id === updatedStudent.id ? updatedStudent : item)))
       setPaymentOpen(null)
       setPaymentDraft({ amount: '', method: 'Cash', reference: '', notes: '' })
@@ -228,7 +229,7 @@ export default function Fees() {
     const updatedStudent = { ...student, fees: updatedFees }
 
     try {
-      if (schoolId) await saveStudentRecord(schoolId, updatedStudent)
+      if (schoolId) await saveStudentRecord(schoolId, updatedStudent, schoolLoginPrefix(schoolSettings))
       setStudents((current) => current.map((item) => (item.id === updatedStudent.id ? updatedStudent : item)))
       setEditFeeOpen(null)
       showToast('Fee amount updated for this student. Grade Fee Defaults and other students are unaffected.', 'success')

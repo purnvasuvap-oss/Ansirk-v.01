@@ -247,7 +247,7 @@ export default function ColumnMappingPreview({
                 <p>{importSummary.skipped} record{importSummary.skipped === 1 ? '' : 's'} skipped{importSummary.errors?.length > 0 ? ' (see error report -- these were not written to Firestore)' : ''}</p>
                 {importSummary.success > 0 && (
                   <p className="mt-2">
-                    Login credentials: Teachers use Employee ID / Employee ID. Students use Roll Number / Roll Number. Parents use P + Roll Number / P + Roll Number.
+                    Login credentials: Login ID = this school's login prefix + Employee ID (teachers), Roll Number (students), or P + Roll Number (parents). The initial password is the same as the Login ID -- each person can change it later. Full Login IDs are shown on each person's profile.
                   </p>
                 )}
               </div>

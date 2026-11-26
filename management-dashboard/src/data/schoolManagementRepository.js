@@ -29,6 +29,19 @@ export const defaultSchoolSettings = {
   language: 'English',
   logoPreview: '',
   customSubjects: [],
+  schoolCode: '',
+  schoolSequence: 0,
+}
+
+// Combines the admin-assigned code + permanent sequence number into the prefix baked
+// into every login ID this school generates going forward (e.g. "3LF"), so login IDs
+// stay globally unique across schools without needing a "select your school" login
+// step anywhere -- mirrors admin-dashboard/src/data/schoolsRepository.js's
+// schoolLoginPrefix exactly. schoolCode/schoolSequence are admin-managed only (set
+// once when the school is created in admin-dashboard) -- not part of PROFILE_FIELD_KEYS
+// below, so management staff can never edit them from their own Settings page.
+export function schoolLoginPrefix(settings = {}) {
+  return `${settings.schoolSequence || ''}${settings.schoolCode || ''}`
 }
 
 // Firestore document IDs can't contain "/" -- it's parsed as a path separator, so an ID
@@ -69,6 +82,8 @@ export async function getSchoolSettings(schoolId) {
     ...profileFields,
     sections: Number(data.sections ?? defaultSchoolSettings.sections),
     customSubjects: Array.isArray(data.customSubjects) ? data.customSubjects : defaultSchoolSettings.customSubjects,
+    schoolCode: data.schoolCode || defaultSchoolSettings.schoolCode,
+    schoolSequence: Number(data.schoolSequence || data.legacyId || defaultSchoolSettings.schoolSequence),
   }
 }
 
@@ -240,19 +255,25 @@ export async function fetchTransportRoutes(schoolId) {
   return snapshot.docs.map((item) => ({ id: item.id, ...item.data() }))
 }
 
-export async function saveTeacherRecord(schoolId, teacher) {
+export async function saveTeacherRecord(schoolId, teacher, loginPrefix = '') {
   if (!schoolId) throw new Error('School ID is required.')
   if (!teacher.employeeId) throw new Error('Employee ID is required.')
   await ensureFirebaseAuthReady()
 
   const employeeId = sanitizeIdSegment(teacher.employeeId) || teacher.employeeId
+  // The prefix goes into both the login ID and the initial password -- they start
+  // out identical (e.g. "1GPSEMP001" for both) so a teacher only needs to remember
+  // one string to sign in, and can change the password to something private later.
+  // The canonical record still lives at schools/{schoolId}/teachers/{employeeId}
+  // (already uniquely scoped by nesting) with a bare employeeId doc ID.
+  const loginId = `${loginPrefix}${employeeId}`
 
   const payload = {
     ...teacher,
     employeeId,
     id: employeeId,
-    loginId: employeeId,
-    defaultPassword: employeeId,
+    loginId,
+    defaultPassword: loginId,
     passwordChanged: teacher.passwordChanged ?? false,
     updatedAt: serverTimestamp(),
   }
@@ -266,11 +287,16 @@ export async function saveTeacherRecord(schoolId, teacher) {
     { merge: true },
   )
 
+  // This document's key is now the prefixed loginId, not the bare employeeId -- that
+  // is what actually fixes the cross-school collision: two schools' "EMP001" used to
+  // write to the exact same users/EMP001 doc and silently overwrite each other, since
+  // the default password (also employeeId) gave no independent way to tell them apart.
+  // A globally-unique key removes the collision at its source.
   await setDoc(
-    doc(firebaseDb, 'users', employeeId),
+    doc(firebaseDb, 'users', loginId),
     {
-      loginId: employeeId,
-      password: employeeId,
+      loginId,
+      password: loginId,
       name: teacher.name || teacher.teacherName || '',
       type: 'teacher',
       role: teacher.role,
@@ -283,22 +309,26 @@ export async function saveTeacherRecord(schoolId, teacher) {
   )
 }
 
-export async function saveStudentRecord(schoolId, rawStudent) {
+export async function saveStudentRecord(schoolId, rawStudent, loginPrefix = '') {
   if (!schoolId) throw new Error('School ID is required.')
   if (!rawStudent.rollNumber) throw new Error('Roll number is required.')
   await ensureFirebaseAuthReady()
 
   const rollNumber = sanitizeIdSegment(rawStudent.rollNumber) || rawStudent.rollNumber
   const student = { ...rawStudent, rollNumber, id: rollNumber }
-  const parentLoginId = student.parentLoginId || `P${rollNumber}`
+  const loginId = `${loginPrefix}${rollNumber}`
+  const parentLoginId = student.parentLoginId || `${loginPrefix}P${rollNumber}`
+  // Login ID and initial password start out identical (e.g. "1GPS2526001" for
+  // both) -- one string to remember, changeable later from the person's own
+  // profile once a change-password flow exists.
   await setDoc(
     doc(firebaseDb, 'schools', schoolId, 'students', rollNumber),
     {
       ...student,
       rollNumber,
       id: rollNumber,
-      loginId: rollNumber,
-      defaultPassword: rollNumber,
+      loginId,
+      defaultPassword: loginId,
       passwordChanged: false,
       parentLoginId,
       parentDefaultPassword: parentLoginId,
@@ -315,10 +345,10 @@ export async function saveStudentRecord(schoolId, rawStudent) {
   )
 
   await setDoc(
-    doc(firebaseDb, 'users', rollNumber),
+    doc(firebaseDb, 'users', loginId),
     {
-      loginId: rollNumber,
-      password: rollNumber,
+      loginId,
+      password: loginId,
       name: student.studentName || student.name || '',
       type: 'student',
       schoolId,

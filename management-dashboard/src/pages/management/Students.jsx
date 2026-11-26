@@ -49,6 +49,7 @@ import {
   fetchTransportRoutes,
   getSchoolSettings,
   saveStudentRecord,
+  schoolLoginPrefix,
   syncStudentCountToAdmin,
   defaultSchoolSettings,
 } from '../../data/schoolManagementRepository'
@@ -323,6 +324,15 @@ function normalizeStudent(student) {
     staffMemberLink: student.staffMemberLink || student.staffMemberId || '',
     transportRouteId: student.transportRouteId || '',
     transportStopIndex: student.transportStopIndex || '',
+    // A real Firestore doc carries the prefixed login under `loginId`/`defaultPassword`/
+    // `parentDefaultPassword`; a locally-built optimistic-update object (bulk import
+    // preview, draft save) already carries an already-prefixed `studentLoginId`/
+    // `parentLoginId` under those exact UI-facing keys instead -- check both before
+    // falling back to the bare roll number (only hit for pre-prefix-scheme records).
+    studentLoginId: student.loginId || student.studentLoginId || student.rollNumber,
+    studentPassword: student.defaultPassword || student.studentPassword || student.rollNumber,
+    parentLoginId: student.parentLoginId || `P${student.rollNumber}`,
+    parentPassword: student.parentDefaultPassword || student.parentPassword || `P${student.rollNumber}`,
     results: (student.results || []).map((result) => normalizeExamRecord(result, student)),
     fees: (student.fees || []).map(normalizeFeeRecord),
   }
@@ -893,10 +903,10 @@ export default function Students() {
     setStudentDraft((current) => {
       const next = { ...current, [key]: value }
       if (key === 'rollNumber') {
-        next.studentLoginId = value
-        next.studentPassword = value
-        next.parentLoginId = `P${value}`
-        next.parentPassword = `P${value}`
+        next.studentLoginId = `${schoolLoginPrefix(schoolSettings)}${value}`
+        next.studentPassword = next.studentLoginId
+        next.parentLoginId = `${schoolLoginPrefix(schoolSettings)}P${value}`
+        next.parentPassword = next.parentLoginId
       }
       if (key === 'feeCategory') {
         next.feesCategory = value
@@ -1034,10 +1044,10 @@ export default function Students() {
       guardianRelation: studentDraft.guardianRelation,
       guardianContact: studentDraft.guardianContact,
       guardianEmail: studentDraft.guardianEmail,
-      studentLoginId: String(studentDraft.rollNumber || '').trim(),
-      studentPassword: String(studentDraft.rollNumber || '').trim(),
-      parentLoginId: `P${String(studentDraft.rollNumber || '').trim()}`,
-      parentPassword: `P${String(studentDraft.rollNumber || '').trim()}`,
+      studentLoginId: `${schoolLoginPrefix(schoolSettings)}${String(studentDraft.rollNumber || '').trim()}`,
+      studentPassword: `${schoolLoginPrefix(schoolSettings)}${String(studentDraft.rollNumber || '').trim()}`,
+      parentLoginId: `${schoolLoginPrefix(schoolSettings)}P${String(studentDraft.rollNumber || '').trim()}`,
+      parentPassword: `${schoolLoginPrefix(schoolSettings)}P${String(studentDraft.rollNumber || '').trim()}`,
       father: { name: studentDraft.fatherName, occupation: studentDraft.fatherOccupation, contact: studentDraft.fatherContact, email: studentDraft.fatherEmail },
       mother: { name: studentDraft.motherName, occupation: studentDraft.motherOccupation, contact: studentDraft.motherContact, email: studentDraft.motherEmail },
       guardian: studentDraft.guardianName ? { name: studentDraft.guardianName, relation: studentDraft.guardianRelation, contact: studentDraft.guardianContact, email: studentDraft.guardianEmail } : null,
@@ -1060,7 +1070,7 @@ export default function Students() {
     setSavingStudent(true)
     try {
       if (schoolId) {
-        await saveStudentRecord(schoolId, baseStudent)
+        await saveStudentRecord(schoolId, baseStudent, schoolLoginPrefix(schoolSettings))
       }
 
       if (editingStudentId) {
@@ -1100,7 +1110,7 @@ export default function Students() {
 
     if (schoolId) {
       try {
-        await saveStudentRecord(schoolId, nextStudent)
+        await saveStudentRecord(schoolId, nextStudent, schoolLoginPrefix(schoolSettings))
       } catch (error) {
         showToast(error.message || 'Unable to save changes to Firestore.', 'error')
       }
@@ -1110,10 +1120,10 @@ export default function Students() {
   const resetCredentials = (student) => {
     updateStudent(student.id, (item) => ({
       ...item,
-      studentLoginId: item.rollNumber,
-      studentPassword: item.rollNumber,
-      parentLoginId: `P${item.rollNumber}`,
-      parentPassword: `P${item.rollNumber}`,
+      studentLoginId: `${schoolLoginPrefix(schoolSettings)}${item.rollNumber}`,
+      studentPassword: `${schoolLoginPrefix(schoolSettings)}${item.rollNumber}`,
+      parentLoginId: `${schoolLoginPrefix(schoolSettings)}P${item.rollNumber}`,
+      parentPassword: `${schoolLoginPrefix(schoolSettings)}P${item.rollNumber}`,
     }))
     showToast(`Credentials reset for ${student.name}`, 'success')
   }
@@ -1414,6 +1424,7 @@ export default function Students() {
         onProgress: setImportProgress,
         gradeFeeDefaults: latestSettings.gradeFeeDefaults,
         hostelFeeDefault: latestSettings.hostelFeeDefault,
+        loginPrefix: schoolLoginPrefix(latestSettings),
       })
       setStudents((current) => {
         const byId = new Map(current.map((student) => [student.rollNumber || student.id, student]))
@@ -2130,10 +2141,10 @@ export default function Students() {
           <section className="rounded-2xl border border-blue-500/25 bg-blue-500/10 p-4">
             <p className="font-bold text-blue-100">Login Credentials</p>
             <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-4">
-              <InfoCard label="Student Login ID" value={studentDraft.rollNumber} />
-              <InfoCard label="Student Password" value={studentDraft.rollNumber} />
-              <InfoCard label="Parent Login ID" value={`P${studentDraft.rollNumber}`} />
-              <InfoCard label="Parent Password" value={`P${studentDraft.rollNumber}`} />
+              <InfoCard label="Student Login ID" value={studentDraft.studentLoginId || `${schoolLoginPrefix(schoolSettings)}${studentDraft.rollNumber}`} />
+              <InfoCard label="Student Password" value={studentDraft.studentPassword || `${schoolLoginPrefix(schoolSettings)}${studentDraft.rollNumber}`} />
+              <InfoCard label="Parent Login ID" value={studentDraft.parentLoginId || `${schoolLoginPrefix(schoolSettings)}P${studentDraft.rollNumber}`} />
+              <InfoCard label="Parent Password" value={studentDraft.parentPassword || `${schoolLoginPrefix(schoolSettings)}P${studentDraft.rollNumber}`} />
             </div>
             <button type="button" onClick={copyCredentials} className="mt-4 h-10 rounded-xl border border-blue-400/40 px-4 text-sm font-semibold text-blue-100 hover:bg-blue-500/10">Copy Credentials</button>
           </section>
